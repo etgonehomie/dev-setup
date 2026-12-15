@@ -184,7 +184,7 @@ confirm() {
   if [[ "${AUTO_CONFIRM}" == "true" ]]; then
     return 0
   fi
-  if has_command gum; then
+  if has_command gum && [[ -t 0 ]]; then
     gum confirm "${prompt}"
     return $?
   fi
@@ -317,32 +317,133 @@ ensure_wizard_ui_deps() {
 
 select_packages_for_group() {
   local group="$1"
-  local items item
+  local step_index="${2:-}"
+  local step_total="${3:-}"
+  local label items item
   local missing_items=()
+  local picked_items=()
+  label="$(category_label "${group}")"
   items="$(category_items "${group}")"
   for item in ${items}; do
     if ! package_installed "${item}"; then
       missing_items+=("${item}")
     fi
   done
-  [[ ${#missing_items[@]} -eq 0 ]] && { log "All ${group} items already installed."; return 0; }
+  if [[ ${#missing_items[@]} -eq 0 ]]; then
+    log "All ${label} (${group}) items already installed."
+    return 0
+  fi
 
-  if confirm "Install all missing packages in '${group}'?"; then
+  local header="${label} (${group})"
+  if [[ -n "${step_index}" && -n "${step_total}" ]]; then
+    header="[${step_index}/${step_total}] ${header}"
+  fi
+
+  if has_command gum && [[ -t 0 ]]; then
+    local options=()
+    local desc chosen_output chosen_id
+    local delim=$'\t'
     for item in "${missing_items[@]}"; do
+      desc="$(package_desc "${item}")"
+      options+=("${item} — ${desc}${delim}${item}")
+    done
+    local height="${#options[@]}"
+    [[ "${height}" -lt 5 ]] && height=5
+    if ! chosen_output="$(gum choose --no-limit --ordered --show-help \
+      --height="${height}" \
+      --header="${header} — space/x: toggle, ctrl+a: select/deselect all, enter: next" \
+      --label-delimiter="${delim}" \
+      "${options[@]}")"; then
+      log "Wizard cancelled."
+      exit 1
+    fi
+    while IFS= read -r chosen_id; do
+      [[ -z "${chosen_id}" ]] && continue
+      picked_items+=("${chosen_id}")
+    done <<< "${chosen_output}"
+  else
+    echo ""
+    echo "${header}"
+    local i=1
+    for item in "${missing_items[@]}"; do
+      echo "  ${i}) ${item} — $(package_desc "${item}")"
+      i=$((i + 1))
+    done
+    local selection token idx
+    read -r -p "Select numbers (e.g. 1 3), 'all', or Enter to skip (q to quit): " selection || {
+      log "Wizard cancelled."
+      exit 1
+    }
+    selection="$(echo "${selection}" | xargs)"
+    case "${selection}" in
+      ""|none|0) ;;
+      q|Q|quit|QUIT)
+        log "Wizard cancelled."
+        exit 1
+        ;;
+      all|ALL|a|A|'*')
+        picked_items=("${missing_items[@]}")
+        ;;
+      *)
+        selection="${selection//,/ }"
+        for token in ${selection}; do
+          if [[ "${token}" =~ ^[0-9]+$ ]] && (( token >= 1 && token <= ${#missing_items[@]} )); then
+            idx=$((token - 1))
+            picked_items+=("${missing_items[${idx}]}")
+          fi
+        done
+        ;;
+    esac
+  fi
+
+  if [[ ${#picked_items[@]} -gt 0 ]]; then
+    if append_unique "${group}" "${SELECTED_GROUPS[@]:-}"; then
+      SELECTED_GROUPS+=("${group}")
+    fi
+    for item in "${picked_items[@]}"; do
       if append_unique "${item}" "${SELECTED_PACKAGE_IDS[@]:-}"; then
         SELECTED_PACKAGE_IDS+=("${item}")
       fi
     done
-    return 0
   fi
+}
 
-  for item in "${missing_items[@]}"; do
-    if confirm "Install ${item} ($(package_desc "${item}"))?"; then
-      if append_unique "${item}" "${SELECTED_PACKAGE_IDS[@]:-}"; then
-        SELECTED_PACKAGE_IDS+=("${item}")
+render_verification_summary() {
+  local group item items kind desc
+  local formula_count=0
+  local cask_count=0
+
+  echo ""
+  echo "=========================================="
+  echo "  Installation Plan Verification"
+  echo "=========================================="
+  for group in "${SELECTED_GROUPS[@]:-}"; do
+    [[ -z "${group}" ]] && continue
+    echo ""
+    echo "$(category_label "${group}") (${group}):"
+    items="$(category_items "${group}")"
+    for item in ${items}; do
+      if array_contains "${item}" "${SELECTED_PACKAGE_IDS[@]:-}"; then
+        kind="$(package_kind "${item}")"
+        desc="$(package_desc "${item}")"
+        echo "  - ${item} (${kind}) — ${desc}"
+        if [[ "${kind}" == "formula" ]]; then
+          formula_count=$((formula_count + 1))
+        else
+          cask_count=$((cask_count + 1))
+        fi
       fi
-    fi
+    done
   done
+  echo ""
+  echo "Total packages: ${#SELECTED_PACKAGE_IDS[@]} (${formula_count} formulae, ${cask_count} casks)"
+  echo "Raycast config import: ${APPLY_RAYCAST_CONFIG}"
+  echo "Dotfiles overwrite mode: ${DOTFILES_OVERWRITE_MODE}"
+  if [[ "${DRY_RUN}" == "true" ]]; then
+    echo "Dry run: true"
+  fi
+  echo "=========================================="
+  echo ""
 }
 
 run_wizard() {
@@ -355,17 +456,14 @@ run_wizard() {
     all_groups+=("${group}")
   done < <(category_order)
 
+  local total="${#all_groups[@]}"
+  local idx=0
   for group in "${all_groups[@]:-}"; do
     [[ -z "${group}" ]] && continue
-    if confirm "Enable $(category_label "${group}") (${group})?"; then
-      SELECTED_GROUPS+=("${group}")
-    fi
+    idx=$((idx + 1))
+    select_packages_for_group "${group}" "${idx}" "${total}"
   done
-  [[ ${#SELECTED_GROUPS[@]} -eq 0 ]] && { log "No categories selected."; exit 0; }
-
-  for group in "${SELECTED_GROUPS[@]:-}"; do
-    select_packages_for_group "${group}"
-  done
+  [[ ${#SELECTED_PACKAGE_IDS[@]} -eq 0 ]] && { log "No packages selected."; exit 0; }
 
   if array_contains "raycast" "${SELECTED_PACKAGE_IDS[@]:-}"; then
     if confirm "Apply Raycast settings import too?"; then
@@ -379,8 +477,7 @@ run_wizard() {
     DOTFILES_OVERWRITE_MODE="never"
   fi
 
-  log "Groups: $(join_by_comma "${SELECTED_GROUPS[@]:-}")"
-  log "Packages: $(join_by_comma "${SELECTED_PACKAGE_IDS[@]:-}")"
+  render_verification_summary
   confirm "Proceed with this plan?" || exit 1
   save_profile "${PROFILE_PATH}"
 }
