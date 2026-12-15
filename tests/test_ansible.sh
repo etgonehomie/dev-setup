@@ -20,6 +20,8 @@ echo "[2] homebrew config is selection-driven"
 assert_grep "uses selected formula csv" 'selected_formulae_csv' ansible/homebrew-config.yml
 assert_grep "uses selected cask csv" 'selected_casks_csv' ansible/homebrew-config.yml
 assert_grep "cask failures are non-blocking" 'ignore_errors: true' ansible/homebrew-config.yml
+assert_grep "ensures Hack Nerd Font cask when needed" 'name: font-hack-nerd-font' ansible/homebrew-config.yml
+assert_not_grep "does not tap deprecated cask fonts repository" 'homebrew/cask-fonts' ansible/homebrew-config.yml
 
 echo "[3] dotfile overwrite strategy exists"
 assert_grep "terminal config has overwrite mode" 'dotfiles_overwrite_mode' ansible/terminal-config.yml
