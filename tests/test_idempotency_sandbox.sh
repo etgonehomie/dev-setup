@@ -49,7 +49,7 @@ if [[ "${query}" == *'select(.id == "git")'* && "${query}" == *'.type'* ]]; then
   echo "formula"
   exit 0
 fi
-if [[ "${query}" == *'select(.id == "raycast")'* && "${query}" == *'.type'* ]]; then
+if [[ "${query}" == *'select(.id == "vorssaint")'* && "${query}" == *'.type'* ]]; then
   echo "cask"
   exit 0
 fi
@@ -159,15 +159,15 @@ yq
 EOF
 
 echo "[1] first non-dry run installs selected packages in sandbox"
-bash ./main.sh --packages git,raycast --yes
+bash ./main.sh --packages git,vorssaint --yes
 REPORT_PATH="${HOME}/.local/state/dev-setup/last-report.txt"
 assert_grep "git marked installed on first run" 'git: installed' "${REPORT_PATH}"
-assert_grep "raycast marked installed on first run" 'raycast: installed' "${REPORT_PATH}"
+assert_grep "vorssaint marked installed on first run" 'vorssaint: installed' "${REPORT_PATH}"
 
 echo "[2] second run is idempotent for package state"
-bash ./main.sh --packages git,raycast --yes
+bash ./main.sh --packages git,vorssaint --yes
 assert_grep "git marked already_present on second run" 'git: already_present' "${REPORT_PATH}"
-assert_grep "raycast marked already_present on second run" 'raycast: already_present' "${REPORT_PATH}"
+assert_grep "vorssaint marked already_present on second run" 'vorssaint: already_present' "${REPORT_PATH}"
 
 echo "[3] shell profile update is not duplicated"
 ZPROFILE_PATH="${HOME}/.zprofile"
