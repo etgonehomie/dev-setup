@@ -28,6 +28,13 @@ The piped wizard reads prompts from your terminal and downloads its package cata
 Its verification screen lists packages and prerequisites skipped because they are
 already installed separately from the installation plan.
 
+In the interactive selector, use Up/Down to move, Enter, Space, or `x` to
+toggle a package, Ctrl+A to toggle all, and Left/Right to move between
+categories. The current item is yellow; packages selected for installation are
+green. To use Cmd+A, configure your terminal to send Ctrl+A for that shortcut;
+macOS terminals normally intercept Cmd+A instead of sending it to the app.
+Without `fzf`, the text prompts accept `b` to go back.
+
 ### Reuse saved profile (non-interactive)
 ```bash
 curl -fsSL https://raw.githubusercontent.com/etgonehomie/dev-setup/main/main.sh | bash -s -- --profile ~/.config/dev-setup/profile.yml --yes
