@@ -5,11 +5,11 @@
     selected_formulae: "{{ (selected_formulae_csv | default('') | split(',')) | map('trim') | reject('equalto', '') | list }}"
     selected_casks: "{{ (selected_casks_csv | default('') | split(',')) | map('trim') | reject('equalto', '') | list }}"
   tasks:
-    - name: Ensure Homebrew cask fonts tap is available when needed
-      homebrew_tap:
-        name: homebrew/cask-fonts
+    - name: Ensure Hack Nerd Font cask is installed when needed
+      homebrew_cask:
+        name: font-hack-nerd-font
         state: present
-      when: "'font-hack-nerd-font' in selected_casks"
+      when: "'font-hack-nerd-font' in selected_casks or 'wezterm' in selected_casks"
 
     - name: Install selected Homebrew formulae
       homebrew:
@@ -21,7 +21,7 @@
       homebrew_cask:
         name: "{{ item }}"
         state: present
-      loop: "{{ selected_casks }}"
+      loop: "{{ selected_casks | reject('equalto', 'font-hack-nerd-font') | list }}"
       ignore_errors: true
       register: selected_casks_result
 
