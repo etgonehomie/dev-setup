@@ -348,13 +348,19 @@ select_packages_for_group() {
 run_wizard() {
   SELECTED_GROUPS=()
   SELECTED_PACKAGE_IDS=()
+  local all_groups=()
   local group
   while IFS= read -r group; do
+    [[ -z "${group}" ]] && continue
+    all_groups+=("${group}")
+  done < <(category_order)
+
+  for group in "${all_groups[@]:-}"; do
     [[ -z "${group}" ]] && continue
     if confirm "Enable $(category_label "${group}") (${group})?"; then
       SELECTED_GROUPS+=("${group}")
     fi
-  done < <(category_order)
+  done
   [[ ${#SELECTED_GROUPS[@]} -eq 0 ]] && { log "No categories selected."; exit 0; }
 
   for group in "${SELECTED_GROUPS[@]:-}"; do
