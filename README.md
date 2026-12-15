@@ -25,6 +25,8 @@ curl -fsSL https://raw.githubusercontent.com/etgonehomie/dev-setup/main/main.sh 
 ```
 
 The piped wizard reads prompts from your terminal and downloads its package catalog.
+Its verification screen lists packages and prerequisites skipped because they are
+already installed separately from the installation plan.
 
 ### Reuse saved profile (non-interactive)
 ```bash
