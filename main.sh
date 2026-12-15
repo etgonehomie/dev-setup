@@ -2,13 +2,20 @@
 set -euo pipefail
 
 GIT_REPO="https://github.com/etgonehomie/dev-setup.git"
+DEV_SETUP_REF="${DEV_SETUP_REF:-main}"
 PLAYBOOK_FILENAME="main.yml"
 STATE_DIR="${HOME}/.local/state/dev-setup"
 STATE_FILE="${STATE_DIR}/checkpoint.env"
 REPORT_FILE="${STATE_DIR}/last-report.txt"
 PROFILE_PATH="${HOME}/.config/dev-setup/profile.yml"
-SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-CATALOG_FILE="${SCRIPT_DIR}/ansible/homebrew_vars.yml"
+SCRIPT_FROM_STDIN=false
+if [[ -n "${BASH_SOURCE[0]:-}" ]]; then
+  SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+  CATALOG_FILE="${SCRIPT_DIR}/ansible/homebrew_vars.yml"
+else
+  SCRIPT_FROM_STDIN=true
+  CATALOG_FILE=""
+fi
 
 WIZARD_MODE=false
 AUTO_CONFIRM=false
@@ -73,7 +80,24 @@ category_order() {
   yq -r '.category_order[]' "${CATALOG_FILE}"
 }
 
+TEMP_CATALOG_FILE=""
+
+cleanup_temp_catalog() {
+  if [[ -n "${TEMP_CATALOG_FILE}" ]]; then
+    rm -f -- "${TEMP_CATALOG_FILE}"
+  fi
+}
+
 ensure_catalog_prereqs() {
+  if [[ -z "${CATALOG_FILE}" || ! -f "${CATALOG_FILE}" ]]; then
+    TEMP_CATALOG_FILE="$(mktemp "${TMPDIR:-/tmp}/dev-setup-catalog.XXXXXX")"
+    CATALOG_FILE="${TEMP_CATALOG_FILE}"
+    trap cleanup_temp_catalog EXIT
+    if ! curl -fsSL "https://raw.githubusercontent.com/etgonehomie/dev-setup/${DEV_SETUP_REF}/ansible/homebrew_vars.yml" -o "${CATALOG_FILE}"; then
+      log "Error: failed to download package catalog for ref ${DEV_SETUP_REF}."
+      exit 1
+    fi
+  fi
   if [[ ! -f "${CATALOG_FILE}" ]]; then
     log "Error: package catalog not found at ${CATALOG_FILE}"
     exit 1
@@ -463,7 +487,7 @@ run_ansible_pull() {
   local extra_vars_file cmd=()
   extra_vars_file="$(mktemp)"
   build_ansible_vars_file "${extra_vars_file}"
-  cmd=(ansible-pull -U "${GIT_REPO}" "${PLAYBOOK_FILENAME}" -e "@${extra_vars_file}")
+  cmd=(ansible-pull -U "${GIT_REPO}" -C "${DEV_SETUP_REF}" "${PLAYBOOK_FILENAME}" -e "@${extra_vars_file}")
   [[ "${DRY_RUN}" == "true" ]] && cmd+=(--check)
   "${cmd[@]}"
   rm -f "${extra_vars_file}"
@@ -508,8 +532,7 @@ run_prerequisites() {
   fi
 }
 
-main() {
-  parse_args "$@"
+run_setup() {
   ensure_state_dirs
 
   if should_skip_step "preflight"; then log "Resume: skipping preflight."; else preflight_checks; write_checkpoint "preflight"; fi
@@ -536,6 +559,19 @@ main() {
   if should_skip_step "ansible"; then log "Resume: skipping ansible."; else run_ansible_pull; write_checkpoint "ansible"; fi
   write_report
   log "Setup complete."
+}
+
+main() {
+  parse_args "$@"
+  if [[ "${SCRIPT_FROM_STDIN}" == "true" && "${WIZARD_MODE}" == "true" && "${AUTO_CONFIRM}" != "true" ]]; then
+    if ! (: </dev/tty) 2>/dev/null; then
+      log "Error: the interactive wizard requires a controlling terminal."
+      exit 1
+    fi
+    run_setup </dev/tty
+  else
+    run_setup
+  fi
 }
 
 if [[ "${DEV_SETUP_SOURCE_ONLY:-false}" != "true" ]]; then
