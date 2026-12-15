@@ -19,12 +19,14 @@
       file:
         path: "{{ git_local_dir }}"
         state: directory
+      register: git_local_dir_result
 
     - name: Ensure dotfile backup dir exists
       ansible.builtin.file:
         path: "{{ dotfiles_backup_dir }}"
         state: directory
         mode: "0755"
+      register: dotfiles_backup_dir_result
 
     - name: Check if git config exists
       ansible.builtin.stat:
@@ -39,6 +41,7 @@
       when:
         - gitconfig_stat.stat.exists
         - dotfiles_overwrite
+        - not (ansible_check_mode and dotfiles_backup_dir_result.changed)
 
     - name: Copy .gitconfig from {{ root_dir }} to {{ git_local_dir }}
       ansible.builtin.copy:
@@ -46,7 +49,9 @@
         dest: "{{ git_local_dir }}/.gitconfig"
         remote_src: true
         force: "{{ dotfiles_overwrite }}"
-      when: dotfiles_overwrite or not gitconfig_stat.stat.exists
+      when:
+        - dotfiles_overwrite or not gitconfig_stat.stat.exists
+        - not (ansible_check_mode and git_local_dir_result.changed)
 
     - name: Check if global gitignore exists
       ansible.builtin.stat:
@@ -61,6 +66,7 @@
       when:
         - gitignore_stat.stat.exists
         - dotfiles_overwrite
+        - not (ansible_check_mode and dotfiles_backup_dir_result.changed)
     
     - name: Copy .gitignore_global from {{ root_dir }} to {{ git_local_dir }}
       ansible.builtin.copy:
@@ -68,4 +74,6 @@
         dest: "{{ git_local_dir }}/.gitignore_global"
         remote_src: true
         force: "{{ dotfiles_overwrite }}"
-      when: dotfiles_overwrite or not gitignore_stat.stat.exists
+      when:
+        - dotfiles_overwrite or not gitignore_stat.stat.exists
+        - not (ansible_check_mode and git_local_dir_result.changed)
