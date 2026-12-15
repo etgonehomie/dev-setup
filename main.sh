@@ -326,9 +326,11 @@ select_packages_for_group() {
   local group="$1"
   local step_index="${2:-}"
   local step_total="${3:-}"
+  local previous_selection="${4:-}"
   local label items item
   local missing_items=()
   local picked_items=()
+  WIZARD_PICKED_ITEMS=()
   label="$(category_label "${group}")"
   items="$(category_items "${group}")"
   for item in ${items}; do
@@ -345,33 +347,49 @@ select_packages_for_group() {
     log "All ${label} (${group}) items already installed."
     return 0
   fi
+  WIZARD_DIRECTION=right
 
   local header="${label} (${group})"
   if [[ -n "${step_index}" && -n "${step_total}" ]]; then
     header="[${step_index}/${step_total}] ${header}"
   fi
 
-  if has_command gum && [[ -t 0 ]]; then
+  if has_command fzf && [[ -t 0 ]]; then
     local options=()
-    local desc chosen_output chosen_id
+    local desc chosen_output chosen_id line line_number=0 selected_count=0
     local delim=$'\t'
+    local preselect=""
     for item in "${missing_items[@]}"; do
       desc="$(package_desc "${item}")"
       options+=("${item} — ${desc}${delim}${item}")
+      if [[ " ${previous_selection} " == *" ${item} "* ]]; then
+        preselect="${preselect}+pos(${#options[@]})+select"
+      fi
     done
-    local height="${#options[@]}"
-    [[ "${height}" -lt 5 ]] && height=5
-    if ! chosen_output="$(gum choose --no-limit --ordered --show-help \
-      --height="${height}" \
-      --header="${header} — space/x: toggle, ctrl+a: select/deselect all, enter: next" \
-      --label-delimiter="${delim}" \
-      "${options[@]}")"; then
+    if ! chosen_output="$(printf '%s\n' "${options[@]}" | FZF_DEFAULT_OPTS='' FZF_DEFAULT_OPTS_FILE='' fzf \
+      --multi --sync --no-sort --no-input --layout=reverse --height=80% \
+      --delimiter="${delim}" --with-nth=1 \
+      --color='fg+:3,hl+:3,pointer:3,marker:2,selected-fg:2' \
+      --header="${header} — enter/space/x: toggle, ctrl+a: all, ←/→: back/next" \
+      --bind="load:first${preselect}+first" \
+      --bind='enter:toggle,space:toggle,x:toggle,ctrl-a:toggle-all' \
+      --bind='right:transform:printf "print(right)+print(%s)+accept" "$FZF_SELECT_COUNT"' \
+      --bind='left:transform:printf "print(left)+print(%s)+accept" "$FZF_SELECT_COUNT"')"; then
       log "Wizard cancelled."
       exit 1
     fi
-    while IFS= read -r chosen_id; do
-      [[ -z "${chosen_id}" ]] && continue
-      picked_items+=("${chosen_id}")
+    while IFS= read -r line; do
+      line_number=$((line_number + 1))
+      case "${line_number}" in
+        1) WIZARD_DIRECTION="${line}" ;;
+        2) selected_count="${line}" ;;
+        *)
+          if [[ "${selected_count}" -gt 0 ]]; then
+            chosen_id="${line##*"${delim}"}"
+            picked_items+=("${chosen_id}")
+          fi
+          ;;
+      esac
     done <<< "${chosen_output}"
   else
     echo ""
@@ -381,14 +399,22 @@ select_packages_for_group() {
       echo "  ${i}) ${item} — $(package_desc "${item}")"
       i=$((i + 1))
     done
+    if [[ -n "${previous_selection}" ]]; then
+      echo "  Previously selected: ${previous_selection}"
+    fi
     local selection token idx
-    read -r -p "Select numbers (e.g. 1 3), 'all', or Enter to skip (q to quit): " selection || {
+    read -r -p "Select numbers, 'all', 'none', Enter to keep, or 'b' to go back (q to quit): " selection || {
       log "Wizard cancelled."
       exit 1
     }
     selection="$(echo "${selection}" | xargs)"
     case "${selection}" in
-      ""|none|0) ;;
+      "") read -r -a picked_items <<< "${previous_selection}" ;;
+      none|0) ;;
+      b|B|back|BACK)
+        WIZARD_DIRECTION=left
+        read -r -a picked_items <<< "${previous_selection}"
+        ;;
       q|Q|quit|QUIT)
         log "Wizard cancelled."
         exit 1
@@ -408,15 +434,8 @@ select_packages_for_group() {
     esac
   fi
 
-  if [[ ${#picked_items[@]} -gt 0 ]]; then
-    if append_unique "${group}" "${SELECTED_GROUPS[@]:-}"; then
-      SELECTED_GROUPS+=("${group}")
-    fi
-    for item in "${picked_items[@]}"; do
-      if append_unique "${item}" "${SELECTED_PACKAGE_IDS[@]:-}"; then
-        SELECTED_PACKAGE_IDS+=("${item}")
-      fi
-    done
+  if [[ -n "${picked_items[*]:-}" ]]; then
+    WIZARD_PICKED_ITEMS=("${picked_items[@]}")
   fi
 }
 
@@ -477,11 +496,34 @@ run_wizard() {
   done < <(category_order)
 
   local total="${#all_groups[@]}"
-  local idx=0
-  for group in "${all_groups[@]:-}"; do
-    [[ -z "${group}" ]] && continue
-    idx=$((idx + 1))
-    select_packages_for_group "${group}" "${idx}" "${total}"
+  local idx=0 item
+  local group_selections=()
+  local WIZARD_DIRECTION=right
+  local WIZARD_PICKED_ITEMS=()
+  while (( idx < total )); do
+    group="${all_groups[${idx}]}"
+    select_packages_for_group "${group}" "$((idx + 1))" "${total}" "${group_selections[${idx}]:-}"
+    group_selections[${idx}]="${WIZARD_PICKED_ITEMS[*]:-}"
+    if [[ "${WIZARD_DIRECTION}" == "left" ]]; then
+      if (( idx > 0 )); then
+        idx=$((idx - 1))
+      else
+        WIZARD_DIRECTION=right
+      fi
+    else
+      idx=$((idx + 1))
+    fi
+  done
+  for ((idx = 0; idx < total; idx++)); do
+    group="${all_groups[${idx}]}"
+    if [[ -n "${group_selections[${idx}]:-}" ]]; then
+      SELECTED_GROUPS+=("${group}")
+      for item in ${group_selections[${idx}]}; do
+        if append_unique "${item}" "${SELECTED_PACKAGE_IDS[@]:-}"; then
+          SELECTED_PACKAGE_IDS+=("${item}")
+        fi
+      done
+    fi
   done
   if [[ ${#SELECTED_PACKAGE_IDS[@]} -eq 0 ]]; then
     render_verification_summary
