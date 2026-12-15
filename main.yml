@@ -11,12 +11,12 @@
 # Detect Homebrew prefix to use for all future playbooks
 - ansible.builtin.import_playbook: ansible/define-brew-prefix.yml
 
-# # Setup terminal and git for dev station
+# Setup dev station using Homebrew before terminal dotfiles so Homebrew can link formula directories (e.g. oh-my-posh themes)
+- ansible.builtin.import_playbook: ansible/homebrew-config.yml
+
+# Setup terminal and git for dev station
 - ansible.builtin.import_playbook: ansible/terminal-config.yml
 - ansible.builtin.import_playbook: ansible/git-config.yml
-
-# # Setup dev station using Homebrew
-- ansible.builtin.import_playbook: ansible/homebrew-config.yml
 
 # - ansible.builtin.import_playbook: ansible/mac-config.yml
 - ansible.builtin.import_playbook: ansible/cleanup.yml
