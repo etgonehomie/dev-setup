@@ -23,7 +23,6 @@ DRY_RUN=false
 DO_UPGRADE=false
 DO_CLEANUP=false
 RESUME=false
-APPLY_RAYCAST_CONFIG=false
 DOTFILES_OVERWRITE_MODE="prompt"
 GROUPS_CSV=""
 PACKAGES_CSV=""
@@ -46,8 +45,7 @@ Options:
   --yes                    Non-interactive mode; auto-confirm prompts
   --profile <path>         Load selections from profile YAML
   --groups <csv>           Category list (e.g., core,dev,productivity)
-  --packages <csv>         Package IDs override (e.g., git,raycast,ollama)
-  --raycast-config         Apply Raycast config import step
+  --packages <csv>         Package IDs override (e.g., git,vorssaint,ollama)
   --upgrade                Run brew upgrade before provisioning
   --cleanup                Cleanup ansible-pull cache after success
   --dry-run                Preview actions without mutating system
@@ -437,7 +435,6 @@ render_verification_summary() {
   done
   echo ""
   echo "Total packages: ${#SELECTED_PACKAGE_IDS[@]} (${formula_count} formulae, ${cask_count} casks)"
-  echo "Raycast config import: ${APPLY_RAYCAST_CONFIG}"
   echo "Dotfiles overwrite mode: ${DOTFILES_OVERWRITE_MODE}"
   if [[ "${DRY_RUN}" == "true" ]]; then
     echo "Dry run: true"
@@ -465,12 +462,6 @@ run_wizard() {
   done
   [[ ${#SELECTED_PACKAGE_IDS[@]} -eq 0 ]] && { log "No packages selected."; exit 0; }
 
-  if array_contains "raycast" "${SELECTED_PACKAGE_IDS[@]:-}"; then
-    if confirm "Apply Raycast settings import too?"; then
-      APPLY_RAYCAST_CONFIG=true
-    fi
-  fi
-
   if confirm "Allow replacing existing dotfiles with timestamped backups?"; then
     DOTFILES_OVERWRITE_MODE="always"
   else
@@ -488,7 +479,6 @@ save_profile() {
   cat > "${profile_path}" <<EOF
 groups: $(join_by_comma "${SELECTED_GROUPS[@]:-}")
 packages: $(join_by_comma "${SELECTED_PACKAGE_IDS[@]:-}")
-apply_raycast_config: ${APPLY_RAYCAST_CONFIG}
 dotfiles_overwrite_mode: ${DOTFILES_OVERWRITE_MODE}
 EOF
 }
@@ -498,10 +488,8 @@ load_profile() {
   [[ -f "${profile_path}" ]] || { log "Error: profile not found at ${profile_path}"; exit 1; }
   GROUPS_CSV="$(grep -E '^groups:' "${profile_path}" | head -1 | cut -d':' -f2- | xargs || true)"
   PACKAGES_CSV="$(grep -E '^packages:' "${profile_path}" | head -1 | cut -d':' -f2- | xargs || true)"
-  local raycast_val dotfile_mode
-  raycast_val="$(grep -E '^apply_raycast_config:' "${profile_path}" | head -1 | cut -d':' -f2- | xargs || true)"
+  local dotfile_mode
   dotfile_mode="$(grep -E '^dotfiles_overwrite_mode:' "${profile_path}" | head -1 | cut -d':' -f2- | xargs || true)"
-  [[ "${raycast_val}" == "true" ]] && APPLY_RAYCAST_CONFIG=true
   [[ -n "${dotfile_mode}" ]] && DOTFILES_OVERWRITE_MODE="${dotfile_mode}"
 }
 
@@ -545,7 +533,6 @@ parse_args() {
       --profile) PROFILE_PATH="$2"; PROFILE_EXPLICIT=true; shift 2 ;;
       --groups) GROUPS_CSV="$2"; shift 2 ;;
       --packages) PACKAGES_CSV="$2"; shift 2 ;;
-      --raycast-config) APPLY_RAYCAST_CONFIG=true; shift ;;
       --import-mac-settings|--mac-settings-file)
         log "Error: mac settings import moved to mac-settings/import.sh."
         log "Run: bash mac-settings/import.sh [--source <path>] [--dry-run]"
@@ -579,7 +566,6 @@ build_ansible_vars_file() {
 selected_groups_csv: "$(join_by_comma "${SELECTED_GROUPS[@]:-}")"
 selected_formulae_csv: "$(join_by_comma "${formulae[@]:-}")"
 selected_casks_csv: "$(join_by_comma "${casks[@]:-}")"
-apply_raycast_config: ${APPLY_RAYCAST_CONFIG}
 dotfiles_overwrite_mode: "${DOTFILES_OVERWRITE_MODE}"
 cleanup_cache: ${DO_CLEANUP}
 dry_run_mode: ${DRY_RUN}
@@ -618,9 +604,6 @@ write_report() {
     fi
   done
 
-  if [[ "${APPLY_RAYCAST_CONFIG}" == "true" && -z "${RAYCAST_PASSWORD:-}" ]]; then
-    echo "  - raycast-config: manual_action_required (set RAYCAST_PASSWORD and rerun with --raycast-config)" >> "${REPORT_FILE}"
-  fi
   log "Report written to ${REPORT_FILE}"
 }
 
