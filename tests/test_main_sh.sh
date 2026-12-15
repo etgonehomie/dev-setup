@@ -265,24 +265,52 @@ else
   fail "ansible-pull did not receive the selected ref"
 fi
 
-echo "[16] run_wizard reads category prompts from caller stdin"
-if wizard_groups="$(
+echo "[16] run_wizard selects packages per category and prints verification screen"
+wizard_out="$(mktemp)"
+wizard_res="$(mktemp)"
+if (
   source main.sh
-  category_order() { printf 'core\ndev\n'; }
-  category_label() { printf '%s\n' "$1"; }
-  has_command() { [[ "$1" != "gum" ]] && command -v "$1" >/dev/null 2>&1; }
-  select_packages_for_group() { SELECTED_PACKAGE_IDS+=("git"); }
+  category_order() { printf 'core\ndev\nsecurity\n'; }
+  category_label() {
+    case "$1" in
+      core) echo "Core CLI" ;;
+      dev) echo "Developer Tools" ;;
+      security) echo "Security" ;;
+    esac
+  }
+  category_items() {
+    case "$1" in
+      core) echo "curl git" ;;
+      dev) echo "docker postman" ;;
+      security) echo "tailscale bitwarden" ;;
+    esac
+  }
+  package_installed() { return 1; }
+  package_kind() {
+    case "$1" in
+      curl|git) echo "formula" ;;
+      *) echo "cask" ;;
+    esac
+  }
+  package_desc() { echo "Desc for $1"; }
   save_profile() { :; }
-  run_wizard >/dev/null < <(printf 'y\nn\nn\ny\n')
-  join_by_comma "${SELECTED_GROUPS[@]:-}"
-)"; then
-  if [[ "${wizard_groups}" == "core" ]]; then
-    pass "run_wizard prompts read user responses from stdin"
+  # core: pick #2 (git); dev: skip (empty); security: pick all; dotfiles: n; proceed: y
+  run_wizard >"${wizard_out}" < <(printf '2\n\nall\nn\ny\n')
+  printf '%s|%s\n' "$(join_by_comma "${SELECTED_GROUPS[@]:-}")" "$(join_by_comma "${SELECTED_PACKAGE_IDS[@]:-}")" > "${wizard_res}"
+); then
+  wizard_result="$(cat "${wizard_res}")"
+  if [[ "${wizard_result}" == "core,security|git,tailscale,bitwarden" ]]; then
+    pass "run_wizard selects per-category items, supports all/skip, and records groups"
   else
-    fail "expected selected groups 'core', got '${wizard_groups}'"
+    fail "unexpected wizard selection: '${wizard_result}'"
   fi
+  assert_grep "verification screen header printed" "Installation Plan Verification" "${wizard_out}"
+  assert_grep "verification screen lists git" "- git (formula) — Desc for git" "${wizard_out}"
+  assert_grep "verification screen lists tailscale" "- tailscale (cask) — Desc for tailscale" "${wizard_out}"
+  assert_grep "verification screen lists totals" "Total packages: 3 (1 formulae, 2 casks)" "${wizard_out}"
 else
-  fail "run_wizard failed while reading category prompts from stdin"
+  fail "run_wizard failed during per-category selection"
 fi
+rm -f "${wizard_out}" "${wizard_res}"
 
 print_results_and_exit
