@@ -80,9 +80,9 @@ package_catalog:
   dev:
     label: Developer Tools
     packages:
-      - id: iterm2
+      - id: wezterm
         type: cask
-        desc: macOS terminal emulator
+        desc: GPU-accelerated terminal emulator and multiplexer
       - id: font-hack-nerd-font
         type: cask
         desc: Nerd Font for terminal icons
@@ -125,9 +125,9 @@ package_catalog:
   productivity:
     label: Productivity
     packages:
-      - id: raycast
+      - id: vorssaint
         type: cask
-        desc: Launcher and workflow app
+        desc: Menu bar toolkit with keep-awake, system monitor, and volume mixer
       - id: discord
         type: cask
         desc: Team and community messaging
@@ -144,6 +144,9 @@ package_catalog:
       - id: tmux
         type: formula
         desc: Terminal multiplexer
+      - id: herdr
+        type: formula
+        desc: Agent multiplexer that lives in your terminal
       - id: direnv
         type: formula
         desc: Per-directory environment loader
