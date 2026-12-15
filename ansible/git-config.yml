@@ -36,7 +36,7 @@
     - name: Backup git config before overwrite
       ansible.builtin.copy:
         src: "{{ git_local_dir }}/.gitconfig"
-        dest: "{{ dotfiles_backup_dir }}/.gitconfig.{{ ansible_date_time.epoch }}.bak"
+        dest: "{{ dotfiles_backup_dir }}/.gitconfig.{{ ansible_facts['date_time']['epoch'] }}.bak"
         remote_src: true
       when:
         - gitconfig_stat.stat.exists
@@ -61,7 +61,7 @@
     - name: Backup global gitignore before overwrite
       ansible.builtin.copy:
         src: "{{ git_local_dir }}/.gitignore_global"
-        dest: "{{ dotfiles_backup_dir }}/.gitignore_global.{{ ansible_date_time.epoch }}.bak"
+        dest: "{{ dotfiles_backup_dir }}/.gitignore_global.{{ ansible_facts['date_time']['epoch'] }}.bak"
         remote_src: true
       when:
         - gitignore_stat.stat.exists
