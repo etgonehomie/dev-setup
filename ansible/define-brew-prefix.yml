@@ -8,9 +8,10 @@
         PATH: "{{ ansible_facts['env']['PATH'] }}:/opt/homebrew/bin:/usr/local/bin:/home/linuxbrew/.linuxbrew/bin"  # Add likely Homebrew paths
       register: brew_prefix_result
       changed_when: false  # Read-only check
+      check_mode: false
       become: no
 
     - name: Set Homebrew prefix fact
       ansible.builtin.set_fact:
-        brew_prefix: "{{ brew_prefix_result.stdout }}"
+        brew_prefix: "{{ brew_prefix_result.stdout | trim }}"
         cacheable: yes  # Makes fact available across playbooks in this run
