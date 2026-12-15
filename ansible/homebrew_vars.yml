@@ -89,6 +89,9 @@ package_catalog:
       - id: postman
         type: cask
         desc: API client and collection runner
+      - id: windows-app
+        type: cask
+        desc: Windows application for macOS
 
   containers-infra:
     label: Containers and Infra
@@ -125,6 +128,9 @@ package_catalog:
       - id: vorssaint
         type: cask
         desc: Menu bar toolkit with keep-awake, system monitor, and volume mixer
+      - id: sublime-text
+        type: cask
+        desc: Text editor for code and prose
       - id: discord
         type: cask
         desc: Team and community messaging
