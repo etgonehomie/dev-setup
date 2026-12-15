@@ -11,11 +11,42 @@
         state: present
       when: "'font-hack-nerd-font' in selected_casks or 'wezterm' in selected_casks"
 
+    - name: Check if oh-my-posh themes path blocks Homebrew linking
+      ansible.builtin.stat:
+        path: "{{ brew_prefix }}/share/oh-my-posh/themes"
+      register: oh_my_posh_themes_stat
+      when: "'oh-my-posh' in selected_formulae"
+
+    - name: Remove non-symlink oh-my-posh themes dir before Homebrew links oh-my-posh
+      ansible.builtin.file:
+        path: "{{ brew_prefix }}/share/oh-my-posh/themes"
+        state: absent
+      when:
+        - "'oh-my-posh' in selected_formulae"
+        - oh_my_posh_themes_stat.stat.exists
+        - oh_my_posh_themes_stat.stat.isdir
+        - not oh_my_posh_themes_stat.stat.islnk
+
     - name: Install selected Homebrew formulae
       homebrew:
         name: "{{ item }}"
         state: present
       loop: "{{ selected_formulae }}"
+
+    - name: Check if oh-my-posh binary is linked
+      ansible.builtin.stat:
+        path: "{{ brew_prefix }}/bin/oh-my-posh"
+      register: oh_my_posh_bin_stat
+      when: "'oh-my-posh' in selected_formulae"
+
+    - name: Ensure oh-my-posh is linked
+      homebrew:
+        name: oh-my-posh
+        state: linked
+      when:
+        - "'oh-my-posh' in selected_formulae"
+        - not oh_my_posh_bin_stat.stat.exists
+        - not ansible_check_mode
 
     - name: Install selected Homebrew casks
       homebrew_cask:
