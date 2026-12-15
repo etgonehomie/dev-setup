@@ -15,12 +15,17 @@ assert_grep "imports terminal-config" 'ansible/terminal-config.yml' main.yml
 assert_grep "imports git-config" 'ansible/git-config.yml' main.yml
 assert_grep "imports brew prefix detection" 'ansible/define-brew-prefix.yml' main.yml
 assert_grep "imports cleanup" 'ansible/cleanup.yml' main.yml
+homebrew_line="$(grep -n 'ansible/homebrew-config.yml' main.yml | head -n 1 | cut -d: -f1)"
+terminal_line="$(grep -n 'ansible/terminal-config.yml' main.yml | head -n 1 | cut -d: -f1)"
+assert_true "homebrew-config runs before terminal-config" test "${homebrew_line}" -lt "${terminal_line}"
 
 echo "[2] homebrew config is selection-driven"
 assert_grep "uses selected formula csv" 'selected_formulae_csv' ansible/homebrew-config.yml
 assert_grep "uses selected cask csv" 'selected_casks_csv' ansible/homebrew-config.yml
 assert_grep "cask failures are non-blocking" 'ignore_errors: true' ansible/homebrew-config.yml
 assert_grep "ensures Hack Nerd Font cask when needed" 'name: font-hack-nerd-font' ansible/homebrew-config.yml
+assert_grep "clears blocking oh-my-posh themes dir before link" 'share/oh-my-posh/themes' ansible/homebrew-config.yml
+assert_grep "ensures oh-my-posh is linked" 'state: linked' ansible/homebrew-config.yml
 assert_not_grep "does not tap deprecated cask fonts repository" 'homebrew/cask-fonts' ansible/homebrew-config.yml
 
 echo "[3] dotfile overwrite strategy exists"
