@@ -31,6 +31,7 @@ PROFILE_EXPLICIT=false
 declare -a SELECTED_GROUPS=()
 declare -a SELECTED_PACKAGE_IDS=()
 declare -a PREINSTALLED_IDS=()
+declare -a SKIPPED_INSTALLED_ITEMS=()
 
 log() {
   echo "[$(date +'%Y-%m-%d %H:%M:%S')] $*"
@@ -262,6 +263,7 @@ get_brew_prefix() {
 install_homebrew() {
   if has_command brew; then
     log "Homebrew already installed."
+    SKIPPED_INSTALLED_ITEMS+=("Homebrew")
     return 0
   fi
   [[ "${DRY_RUN}" == "true" ]] && { log "Dry-run: would install Homebrew."; return 0; }
@@ -294,6 +296,7 @@ upgrade_homebrew() { [[ "${DO_UPGRADE}" == "true" && "${DRY_RUN}" != "true" ]] &
 
 install_ansible() {
   if brew list ansible >/dev/null 2>&1; then
+    SKIPPED_INSTALLED_ITEMS+=("ansible (formula)")
     return 0
   fi
   [[ "${DRY_RUN}" == "true" ]] && { log "Dry-run: would install ansible."; return 0; }
@@ -304,12 +307,18 @@ ensure_wizard_ui_deps() {
   [[ "${DRY_RUN}" == "true" ]] && { log "Dry-run: would install gum/fzf."; return 0; }
   if ! brew list gum >/dev/null 2>&1; then
     brew install gum || log "Warning: gum install failed; using plain prompts."
+  else
+    SKIPPED_INSTALLED_ITEMS+=("gum (formula)")
   fi
   if ! brew list fzf >/dev/null 2>&1; then
     brew install fzf || log "Warning: fzf install failed; using plain prompts."
+  else
+    SKIPPED_INSTALLED_ITEMS+=("fzf (formula)")
   fi
   if ! brew list yq >/dev/null 2>&1; then
     brew install yq || { log "Error: yq install failed."; exit 1; }
+  else
+    SKIPPED_INSTALLED_ITEMS+=("yq (formula)")
   fi
 }
 
@@ -323,7 +332,12 @@ select_packages_for_group() {
   label="$(category_label "${group}")"
   items="$(category_items "${group}")"
   for item in ${items}; do
-    if ! package_installed "${item}"; then
+    if package_installed "${item}"; then
+      local skipped_item="${item} ($(package_kind "${item}"))"
+      if append_unique "${skipped_item}" "${SKIPPED_INSTALLED_ITEMS[@]:-}"; then
+        SKIPPED_INSTALLED_ITEMS+=("${skipped_item}")
+      fi
+    else
       missing_items+=("${item}")
     fi
   done
@@ -439,6 +453,15 @@ render_verification_summary() {
   if [[ "${DRY_RUN}" == "true" ]]; then
     echo "Dry run: true"
   fi
+  echo ""
+  echo "Skipped because already installed:"
+  if [[ ${#SKIPPED_INSTALLED_ITEMS[@]} -eq 0 ]]; then
+    echo "  (none)"
+  else
+    for item in "${SKIPPED_INSTALLED_ITEMS[@]}"; do
+      echo "  - ${item}"
+    done
+  fi
   echo "=========================================="
   echo ""
 }
@@ -460,7 +483,11 @@ run_wizard() {
     idx=$((idx + 1))
     select_packages_for_group "${group}" "${idx}" "${total}"
   done
-  [[ ${#SELECTED_PACKAGE_IDS[@]} -eq 0 ]] && { log "No packages selected."; exit 0; }
+  if [[ ${#SELECTED_PACKAGE_IDS[@]} -eq 0 ]]; then
+    render_verification_summary
+    log "No packages selected."
+    exit 0
+  fi
 
   if confirm "Allow replacing existing dotfiles with timestamped backups?"; then
     DOTFILES_OVERWRITE_MODE="always"
