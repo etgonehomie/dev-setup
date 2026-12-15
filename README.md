@@ -29,10 +29,10 @@ Its verification screen lists packages and prerequisites skipped because they ar
 already installed separately from the installation plan.
 
 In the interactive selector, use Up/Down to move, Enter, Space, or `x` to
-toggle a package, Ctrl+A to toggle all, and Left/Right to move between
+toggle a package, `a` or Ctrl+A to toggle all, and Left/Right to move between
 categories. The current item is yellow; packages selected for installation are
-green. To use Cmd+A, configure your terminal to send Ctrl+A for that shortcut;
-macOS terminals normally intercept Cmd+A instead of sending it to the app.
+green. Cmd+A is handled by the terminal rather than sent to the wizard; use
+`a` or Ctrl+A, or configure the terminal to send Ctrl+A for Cmd+A.
 Without `fzf`, the text prompts accept `b` to go back.
 
 ### Reuse saved profile (non-interactive)
@@ -58,6 +58,10 @@ curl -fsSL https://raw.githubusercontent.com/etgonehomie/dev-setup/<commit-sha>/
 ```
 
 Set `DEV_SETUP_REF` to the same tag or commit used in the script URL so the catalog and Ansible checkout use that ref too. It defaults to `main`.
+
+The setup uses a full-history checkout at `~/.local/state/dev-setup/ansible-pull/checkout`.
+This avoids false local-commit conflicts caused by Ansible's default shallow clone.
+Any older checkout under `~/.ansible/pull/` is left untouched.
 
 ## Script reference
 
