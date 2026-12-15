@@ -52,6 +52,7 @@
       homebrew_cask:
         name: "{{ item }}"
         state: present
+        sudo_password: "{{ ansible_become_password | default(omit, true) }}"
       loop: "{{ selected_casks | reject('equalto', 'font-hack-nerd-font') | list }}"
       ignore_errors: true
       register: selected_casks_result
