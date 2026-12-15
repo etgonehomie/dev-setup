@@ -52,6 +52,18 @@ if [[ " ${SELECTED_PACKAGE_IDS[*]} " == *" curl "* && " ${SELECTED_PACKAGE_IDS[*
 else
   fail "group expansion missing expected package IDs"
 fi
+if [[ " ${SELECTED_PACKAGE_IDS[*]} " != *" plocate "* ]]; then
+  pass "core group excludes unavailable plocate formula"
+else
+  fail "core group should not include unavailable plocate formula"
+fi
+
+SELECTED_PACKAGE_IDS=("git" "plocate")
+VARS_FILE="$(mktemp)"
+build_ansible_vars_file "${VARS_FILE}"
+assert_grep "existing selection retains valid formula" 'selected_formulae_csv: "git"' "${VARS_FILE}"
+assert_not_grep "existing selection omits removed plocate formula" 'plocate' "${VARS_FILE}"
+rm -f "${VARS_FILE}"
 
 echo "[5] profile write/read roundtrip"
 SELECTED_GROUPS=("core" "security")
@@ -308,9 +320,83 @@ if (
   assert_grep "verification screen lists git" "- git (formula) — Desc for git" "${wizard_out}"
   assert_grep "verification screen lists tailscale" "- tailscale (cask) — Desc for tailscale" "${wizard_out}"
   assert_grep "verification screen lists totals" "Total packages: 3 (1 formulae, 2 casks)" "${wizard_out}"
+  assert_grep "verification screen shows no installed skips" "(none)" "${wizard_out}"
 else
   fail "run_wizard failed during per-category selection"
 fi
 rm -f "${wizard_out}" "${wizard_res}"
+
+echo "[17] verification lists installed prerequisites and filtered packages separately"
+wizard_out="${TMP_HOME}/wizard-skips"
+if (
+  source main.sh
+  DRY_RUN=false
+  has_command() { [[ "$1" == "brew" ]]; }
+  brew() { [[ "$1" == "list" ]]; }
+  install_homebrew
+  install_ansible
+  ensure_wizard_ui_deps
+  category_order() { printf 'core\ndev\n'; }
+  category_label() { echo "$1"; }
+  category_items() {
+    case "$1" in
+      core) echo "git curl" ;;
+      dev) echo "git" ;;
+    esac
+  }
+  package_installed() { [[ "$1" == "git" ]]; }
+  package_kind() { echo "formula"; }
+  package_desc() { echo "Desc for $1"; }
+  save_profile() { :; }
+  run_wizard < <(printf 'all\nn\ny\n')
+) > "${wizard_out}"; then
+  sed -n '/^Skipped because already installed:$/,/^==========================================$/p' "${wizard_out}" > "${TMP_HOME}/skipped-section"
+  assert_grep "verification lists installed prerequisite" '  - Homebrew' "${TMP_HOME}/skipped-section"
+  assert_grep "verification lists installed UI dependency" '  - gum (formula)' "${TMP_HOME}/skipped-section"
+  assert_grep "verification lists filtered package" '  - git (formula)' "${TMP_HOME}/skipped-section"
+  assert_not_grep "selected package is not listed as skipped" '  - curl (formula)' "${TMP_HOME}/skipped-section"
+  assert_grep "verification retains selected package" '  - curl (formula) — Desc for curl' "${wizard_out}"
+  if [[ "$(grep -c -- '  - git (formula)' "${wizard_out}")" -eq 1 ]]; then
+    pass "installed package shared by categories appears once"
+  else
+    fail "installed package shared by categories should appear once"
+  fi
+else
+  fail "wizard with installed packages failed"
+fi
+
+echo "[18] verification appears when every package is installed"
+wizard_out="${TMP_HOME}/wizard-all-installed"
+if (
+  source main.sh
+  SKIPPED_INSTALLED_ITEMS=()
+  category_order() { echo core; }
+  category_label() { echo Core; }
+  category_items() { echo git; }
+  package_installed() { return 0; }
+  package_kind() { echo formula; }
+  run_wizard
+) > "${wizard_out}"; then
+  assert_grep "all-installed wizard prints verification" "Installation Plan Verification" "${wizard_out}"
+  assert_grep "all-installed wizard lists skipped package" '  - git (formula)' "${wizard_out}"
+  assert_grep "all-installed wizard reports no selected packages" 'No packages selected' "${wizard_out}"
+else
+  fail "all-installed wizard failed"
+fi
+
+echo "[19] newly installed prerequisites are not reported as already installed"
+if (
+  source main.sh
+  SKIPPED_INSTALLED_ITEMS=()
+  DRY_RUN=false
+  brew() { [[ "$1" == "install" ]]; }
+  install_ansible
+  ensure_wizard_ui_deps
+  [[ ${#SKIPPED_INSTALLED_ITEMS[@]} -eq 0 ]]
+); then
+  pass "new prerequisites are not recorded as skipped"
+else
+  fail "new prerequisites should not be recorded as skipped"
+fi
 
 print_results_and_exit
