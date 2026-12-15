@@ -68,17 +68,15 @@ rm -f "${VARS_FILE}"
 echo "[5] profile write/read roundtrip"
 SELECTED_GROUPS=("core" "security")
 SELECTED_PACKAGE_IDS=("curl" "tailscale")
-APPLY_RAYCAST_CONFIG=true
 DOTFILES_OVERWRITE_MODE="always"
 save_profile "${HOME}/profile.yml"
 
 GROUPS_CSV=""
 PACKAGES_CSV=""
-APPLY_RAYCAST_CONFIG=false
 DOTFILES_OVERWRITE_MODE="never"
 load_profile "${HOME}/profile.yml"
 
-if [[ "${GROUPS_CSV}" == "core,security" && "${PACKAGES_CSV}" == "curl,tailscale" && "${APPLY_RAYCAST_CONFIG}" == "true" && "${DOTFILES_OVERWRITE_MODE}" == "always" ]]; then
+if [[ "${GROUPS_CSV}" == "core,security" && "${PACKAGES_CSV}" == "curl,tailscale" && "${DOTFILES_OVERWRITE_MODE}" == "always" ]]; then
   pass "profile roundtrip persists expected settings"
 else
   fail "profile roundtrip mismatch"
@@ -86,8 +84,7 @@ fi
 
 echo "[6] ansible vars file includes selection + modes"
 SELECTED_GROUPS=("productivity")
-SELECTED_PACKAGE_IDS=("raycast" "git")
-APPLY_RAYCAST_CONFIG=true
+SELECTED_PACKAGE_IDS=("vorssaint" "git")
 DOTFILES_OVERWRITE_MODE="always"
 DO_CLEANUP=true
 DRY_RUN=true
@@ -95,8 +92,10 @@ VARS_FILE="$(mktemp)"
 build_ansible_vars_file "${VARS_FILE}"
 assert_grep "groups csv persisted" 'selected_groups_csv: "productivity"' "${VARS_FILE}"
 assert_grep "formulae csv persisted" 'selected_formulae_csv: "git"' "${VARS_FILE}"
-assert_grep "casks csv persisted" 'selected_casks_csv: "raycast"' "${VARS_FILE}"
-assert_grep "raycast mode persisted" 'apply_raycast_config: true' "${VARS_FILE}"
+assert_grep "casks csv persisted" 'selected_casks_csv: "vorssaint"' "${VARS_FILE}"
+assert_grep "dotfile overwrite mode persisted" 'dotfiles_overwrite_mode: "always"' "${VARS_FILE}"
+assert_grep "cleanup mode persisted" 'cleanup_cache: true' "${VARS_FILE}"
+assert_grep "dry-run mode persisted" 'dry_run_mode: true' "${VARS_FILE}"
 rm -f "${VARS_FILE}"
 
 echo "[7] catalog prereq check does not require yq before prereqs"
@@ -397,6 +396,30 @@ if (
   pass "new prerequisites are not recorded as skipped"
 else
   fail "new prerequisites should not be recorded as skipped"
+fi
+
+echo "[20] wizard backtracking preserves per-category selections"
+if (
+  source main.sh
+  category_order() { printf 'core\ndev\nsecurity\n'; }
+  category_label() { echo "$1"; }
+  category_items() {
+    case "$1" in
+      core) echo "git curl" ;;
+      dev) echo "git docker" ;;
+      security) echo "tailscale" ;;
+    esac
+  }
+  package_installed() { return 1; }
+  package_kind() { echo formula; }
+  package_desc() { echo "$1"; }
+  save_profile() { :; }
+  run_wizard < <(printf 'all\nall\nb\nb\n2\n\nnone\nn\ny\n') > /dev/null
+  [[ "${SELECTED_GROUPS[*]}" == "core dev" && "${SELECTED_PACKAGE_IDS[*]}" == "curl git docker" ]]
+); then
+  pass "backtracking updates one category without losing shared or later selections"
+else
+  fail "backtracking did not preserve per-category selections"
 fi
 
 print_results_and_exit
