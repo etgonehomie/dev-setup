@@ -265,4 +265,24 @@ else
   fail "ansible-pull did not receive the selected ref"
 fi
 
+echo "[16] run_wizard reads category prompts from caller stdin"
+if wizard_groups="$(
+  source main.sh
+  category_order() { printf 'core\ndev\n'; }
+  category_label() { printf '%s\n' "$1"; }
+  has_command() { [[ "$1" != "gum" ]] && command -v "$1" >/dev/null 2>&1; }
+  select_packages_for_group() { SELECTED_PACKAGE_IDS+=("git"); }
+  save_profile() { :; }
+  run_wizard >/dev/null < <(printf 'y\nn\nn\ny\n')
+  join_by_comma "${SELECTED_GROUPS[@]:-}"
+)"; then
+  if [[ "${wizard_groups}" == "core" ]]; then
+    pass "run_wizard prompts read user responses from stdin"
+  else
+    fail "expected selected groups 'core', got '${wizard_groups}'"
+  fi
+else
+  fail "run_wizard failed while reading category prompts from stdin"
+fi
+
 print_results_and_exit
