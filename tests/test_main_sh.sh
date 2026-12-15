@@ -150,6 +150,7 @@ write_checkpoint() { :; }
 resolve_selection_from_flags() { SELECTED_GROUPS=(); SELECTED_PACKAGE_IDS=("git"); }
 ensure_rosetta_if_needed() { :; }
 record_preinstalled() { :; }
+start_sudo_keepalive() { :; }
 run_ansible_pull() { :; }
 write_report() { :; }
 main
@@ -183,6 +184,7 @@ resolve_selection_from_flags() { :; }
 run_wizard() { :; }
 ensure_rosetta_if_needed() { :; }
 record_preinstalled() { :; }
+start_sudo_keepalive() { :; }
 run_ansible_pull() { CALL_ORDER+=("ansible"); }
 write_report() { :; }
 main
@@ -426,6 +428,65 @@ if (
   pass "backtracking updates one category without losing shared or later selections"
 else
   fail "backtracking did not preserve per-category selections"
+fi
+
+echo "[21] sudo keep-alive handles dry-run, askpass, prompt, and cleanup"
+sudo_log="${TMP_HOME}/sudo-calls.log"
+if (
+  source main.sh
+  has_command() { [[ "$1" == "sudo" ]]; }
+  sudo() {
+    printf '%s\n' "$*" >> "${sudo_log}"
+    if [[ "$1" == "-n" ]]; then
+      return 1
+    fi
+    return 0
+  }
+
+  DRY_RUN=true
+  start_sudo_keepalive
+  [[ ! -s "${sudo_log}" && -z "${SUDO_KEEPALIVE_PID}" ]] || exit 1
+
+  DRY_RUN=false
+  SUDO_ASKPASS=""
+  start_sudo_keepalive >/dev/null
+  [[ -n "${SUDO_KEEPALIVE_PID}" ]] && kill -0 "${SUDO_KEEPALIVE_PID}" 2>/dev/null || exit 1
+  stop_sudo_keepalive
+  [[ -z "${SUDO_KEEPALIVE_PID}" ]] || exit 1
+
+  SUDO_ASKPASS="/usr/local/bin/mock-askpass"
+  start_sudo_keepalive >/dev/null
+  stop_sudo_keepalive
+); then
+  assert_grep "prompts sudo -v when uncached" '^-v$' "${sudo_log}"
+  assert_grep "uses sudo -A -v when SUDO_ASKPASS is set" '^-A -v$' "${sudo_log}"
+  pass "sudo keep-alive starts, skips dry-run, and stops cleanly"
+else
+  fail "sudo keep-alive test failed"
+fi
+
+echo "[22] resume refreshes sudo keep-alive before running ansible-pull"
+if (
+  source main.sh
+  CALL_ORDER=()
+  parse_args() { RESUME=true; }
+  ensure_state_dirs() { :; }
+  should_skip_step() { [[ "$1" != "ansible" ]]; }
+  ensure_catalog_prereqs() { :; }
+  ensure_catalog_parser() { :; }
+  resolve_selection_from_flags() { SELECTED_GROUPS=(); SELECTED_PACKAGE_IDS=("windows-app"); }
+  ensure_rosetta_if_needed() { :; }
+  record_preinstalled() { :; }
+  start_sudo_keepalive() { CALL_ORDER+=("sudo"); }
+  run_ansible_pull() { CALL_ORDER+=("ansible"); }
+  write_checkpoint() { :; }
+  write_report() { :; }
+  main >/dev/null
+  [[ "${CALL_ORDER[*]}" == "sudo ansible" ]]
+); then
+  pass "resume refreshes sudo before ansible-pull"
+else
+  fail "resume did not refresh sudo before ansible-pull"
 fi
 
 print_results_and_exit
