@@ -14,9 +14,7 @@ else
   return 1
 fi
 
-if [[ "${HOMEBREW_PREFIX:-}" != "$BREW_PREFIX" ]]; then
-  eval "$($BREW_PREFIX/bin/brew shellenv)"
-fi
+eval "$("$BREW_PREFIX/bin/brew" shellenv)"
 
 ####################################
 # Shell plugins (order matters)
@@ -46,7 +44,11 @@ export ODBCSYSINI="$BREW_PREFIX/etc"
 export ODBCINSTINI="odbcinst.ini"
 
 if [[ "$TERM_PROGRAM" != "Apple_Terminal" ]]; then
-  eval "$(oh-my-posh init zsh --config "$OH_MY_POSH_THEME_PATH")"
+  if command -v oh-my-posh >/dev/null 2>&1; then
+    eval "$(oh-my-posh init zsh --config "$OH_MY_POSH_THEME_PATH")"
+  else
+    echo "Oh My Posh not found. Install it with 'brew install oh-my-posh', or link it with 'brew link oh-my-posh' if already installed." >&2
+  fi
 fi
 
 ####################################
