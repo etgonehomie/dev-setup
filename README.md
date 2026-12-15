@@ -66,7 +66,6 @@ Key flags:
 - `--packages <csv>`: select specific package IDs
 - `--upgrade`: run `brew upgrade` before provisioning
 - `--resume`: resume using checkpoint state
-- `--raycast-config`: apply Raycast config import (requires `RAYCAST_PASSWORD`)
 - `--cleanup`: remove ansible-pull clone cache at end
 - `--dry-run`: preview only
 - `--help`: show all options
