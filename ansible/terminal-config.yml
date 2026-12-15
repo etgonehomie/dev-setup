@@ -34,7 +34,7 @@
     - name: Backup ~/.zshenv before overwrite
       ansible.builtin.copy:
         src: "{{ ansible_facts['env']['HOME'] }}/.zshenv"
-        dest: "{{ dotfiles_backup_dir }}/.zshenv.{{ ansible_date_time.epoch }}.bak"
+        dest: "{{ dotfiles_backup_dir }}/.zshenv.{{ ansible_facts['date_time']['epoch'] }}.bak"
         remote_src: true
       when:
         - zshenv_stat.stat.exists
@@ -57,7 +57,7 @@
     - name: Backup ~/.zshrc before overwrite
       ansible.builtin.copy:
         src: "{{ ansible_facts['env']['HOME'] }}/.zshrc"
-        dest: "{{ dotfiles_backup_dir }}/.zshrc.{{ ansible_date_time.epoch }}.bak"
+        dest: "{{ dotfiles_backup_dir }}/.zshrc.{{ ansible_facts['date_time']['epoch'] }}.bak"
         remote_src: true
       when:
         - zshrc_stat.stat.exists
@@ -109,7 +109,7 @@
     - name: Backup ~/.wezterm.lua before overwrite
       ansible.builtin.copy:
         src: "{{ wezterm_config_dest }}"
-        dest: "{{ dotfiles_backup_dir }}/.wezterm.lua.{{ ansible_date_time.epoch }}.bak"
+        dest: "{{ dotfiles_backup_dir }}/.wezterm.lua.{{ ansible_facts['date_time']['epoch'] }}.bak"
         remote_src: true
       when:
         - wezterm_stat.stat.exists
