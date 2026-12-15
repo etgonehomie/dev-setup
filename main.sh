@@ -81,8 +81,46 @@ category_order() {
 
 TEMP_CATALOG_FILE=""
 WIZARD_TTY_STATE=""
+SUDO_KEEPALIVE_PID=""
+
+stop_sudo_keepalive() {
+  if [[ -n "${SUDO_KEEPALIVE_PID}" ]]; then
+    kill "${SUDO_KEEPALIVE_PID}" 2>/dev/null || true
+    wait "${SUDO_KEEPALIVE_PID}" 2>/dev/null || true
+    SUDO_KEEPALIVE_PID=""
+  fi
+}
+
+start_sudo_keepalive() {
+  if [[ "${DRY_RUN}" == "true" ]] || ! has_command sudo; then
+    return 0
+  fi
+  if ! sudo -n true >/dev/null 2>&1; then
+    if [[ -n "${SUDO_ASKPASS:-}" ]]; then
+      sudo -A -v
+    else
+      log "Sudo permission required. Prompting once..."
+      sudo -v
+    fi
+  fi
+  if [[ -z "${SUDO_KEEPALIVE_PID}" ]] || ! kill -0 "${SUDO_KEEPALIVE_PID}" 2>/dev/null; then
+    (
+      sleep_pid=""
+      trap '[[ -n "${sleep_pid}" ]] && kill "${sleep_pid}" 2>/dev/null || true; exit 0' INT TERM
+      while kill -0 "$$" 2>/dev/null; do
+        sleep 60 &
+        sleep_pid="$!"
+        wait "${sleep_pid}" 2>/dev/null || exit 0
+        sleep_pid=""
+        sudo -n true 2>/dev/null || exit 0
+      done
+    ) </dev/null >/dev/null 2>&1 &
+    SUDO_KEEPALIVE_PID="$!"
+  fi
+}
 
 cleanup_temp_catalog() {
+  stop_sudo_keepalive
   if [[ -n "${WIZARD_TTY_STATE}" ]]; then
     stty "${WIZARD_TTY_STATE}" </dev/tty || log "Warning: could not restore terminal settings." >&2
     WIZARD_TTY_STATE=""
@@ -234,10 +272,7 @@ preflight_checks() {
   curl -fsSI https://github.com >/dev/null || { log "Error: github.com unreachable."; exit 1; }
   curl -fsSI https://raw.githubusercontent.com >/dev/null || { log "Error: raw.githubusercontent.com unreachable."; exit 1; }
 
-  if has_command sudo && ! sudo -n true >/dev/null 2>&1; then
-    log "Sudo permission required. Prompting once..."
-    sudo -v
-  fi
+  start_sudo_keepalive
 }
 
 detect_rosetta_requirement() {
@@ -727,7 +762,13 @@ run_setup() {
   ensure_rosetta_if_needed
   record_preinstalled
 
-  if should_skip_step "ansible"; then log "Resume: skipping ansible."; else run_ansible_pull; write_checkpoint "ansible"; fi
+  if should_skip_step "ansible"; then
+    log "Resume: skipping ansible."
+  else
+    start_sudo_keepalive
+    run_ansible_pull
+    write_checkpoint "ansible"
+  fi
   write_report
   log "Setup complete."
 }
