@@ -22,6 +22,7 @@ assert_true "homebrew-config runs before terminal-config" test "${homebrew_line}
 echo "[2] homebrew config is selection-driven"
 assert_grep "uses selected formula csv" 'selected_formulae_csv' ansible/homebrew-config.yml
 assert_grep "uses selected cask csv" 'selected_casks_csv' ansible/homebrew-config.yml
+assert_grep "cask installs support sudo_password via ansible_become_password" 'sudo_password:.*ansible_become_password' ansible/homebrew-config.yml
 assert_grep "cask failures are non-blocking" 'ignore_errors: true' ansible/homebrew-config.yml
 assert_grep "ensures Hack Nerd Font cask when needed" 'name: font-hack-nerd-font' ansible/homebrew-config.yml
 assert_grep "clears blocking oh-my-posh themes dir before link" 'share/oh-my-posh/themes' ansible/homebrew-config.yml
