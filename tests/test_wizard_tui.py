@@ -19,7 +19,13 @@ export DEV_SETUP_SOURCE_ONLY=true
 source main.sh
 trap cleanup_temp_catalog EXIT
 category_order() { printf 'core\ninstalled\ndev\n'; }
-category_label() { echo "$1"; }
+category_label() {
+  case "$1" in
+    core) echo 'Core CLI' ;;
+    installed) echo 'Installed Tools' ;;
+    dev) echo 'Developer Tools' ;;
+  esac
+}
 category_items() {
   case "$1" in
     core) echo 'git curl' ;;
@@ -121,7 +127,7 @@ class WizardTerminalTests(unittest.TestCase):
         self.run_wizard(
             [
                 (b"[1/3]", b"\x1b[C"),
-                (b"Loading category 3/3", b"\x1b[D", 0.8),
+                (b"Loading category Developer Tools...", b"\x1b[D", 0.8),
                 (b"[1/3]", b"a\x1b[C"),
                 (b"[3/3]", b"\x1b[C"),
             ],
