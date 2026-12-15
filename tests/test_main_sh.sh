@@ -181,4 +181,88 @@ else
   fail "main should not call mac settings import: ${CALL_ORDER[*]}"
 fi
 
+echo "[12] piped script downloads and cleans up the catalog"
+export TEST_CATALOG="${PWD}/ansible/homebrew_vars.yml"
+export TMPDIR="${TMP_HOME}"
+if catalog_path="$(
+  {
+    cat main.sh
+    cat <<'EOF'
+curl() {
+  [[ "$1" == "-fsSL" && "$2" == "https://raw.githubusercontent.com/etgonehomie/dev-setup/test-ref/ansible/homebrew_vars.yml" && "$3" == "-o" ]] || return 1
+  cp "${TEST_CATALOG}" "$4"
+}
+ensure_catalog_prereqs
+cmp "${TEST_CATALOG}" "${CATALOG_FILE}"
+printf '%s\n' "${CATALOG_FILE}"
+EOF
+  } | (cd "${TMP_HOME}" && DEV_SETUP_REF=test-ref bash -s)
+)"; then
+  if [[ ! -e "${catalog_path}" ]]; then
+    pass "piped script uses the requested ref and removes its catalog"
+  else
+    fail "piped script did not remove its temporary catalog"
+  fi
+else
+  fail "piped script could not load its catalog"
+fi
+
+echo "[13] catalog download failure is reported and cleaned up"
+if output="$(
+  {
+    cat main.sh
+    cat <<'EOF'
+curl() { printf 'partial' > "$4"; return 1; }
+ensure_catalog_prereqs
+EOF
+  } | (cd "${TMP_HOME}" && bash -s)
+)"; then
+  fail "failed catalog download should stop the script"
+elif [[ "${output}" == *"Error: failed to download package catalog"* ]] && \
+     [[ -z "$(find "${TMP_HOME}" -name 'dev-setup-catalog.*' -print)" ]]; then
+  pass "failed download reports an error and removes the partial catalog"
+else
+  fail "failed download was not reported or cleaned up"
+fi
+
+echo "[14] standalone script outside repo downloads and cleans up the catalog"
+STANDALONE_DIR="${TMP_HOME}/standalone"
+mkdir -p "${STANDALONE_DIR}"
+cp main.sh "${STANDALONE_DIR}/main.sh"
+if standalone_catalog="$(
+  (
+    cd "${STANDALONE_DIR}"
+    DEV_SETUP_SOURCE_ONLY=true DEV_SETUP_REF=standalone-ref bash -c '
+      source ./main.sh
+      curl() {
+        [[ "$1" == "-fsSL" && "$2" == "https://raw.githubusercontent.com/etgonehomie/dev-setup/standalone-ref/ansible/homebrew_vars.yml" && "$3" == "-o" ]] || return 1
+        cp "${TEST_CATALOG}" "$4"
+      }
+      ensure_catalog_prereqs
+      cmp "${TEST_CATALOG}" "${CATALOG_FILE}"
+      printf "%s\n" "${CATALOG_FILE}"
+    '
+  )
+)"; then
+  if [[ ! -e "${standalone_catalog}" ]]; then
+    pass "standalone script downloads catalog and cleans up temp file"
+  else
+    fail "standalone script did not remove its temporary catalog"
+  fi
+else
+  fail "standalone script could not load its catalog"
+fi
+
+echo "[15] ansible checkout uses the selected ref"
+source main.sh
+DEV_SETUP_REF="test-ref"
+build_ansible_vars_file() { : > "$1"; }
+ansible-pull() { printf '%s\n' "$@" > "${HOME}/ansible-args"; }
+run_ansible_pull
+if grep -A 1 -x -- '-C' "${HOME}/ansible-args" | grep -qx 'test-ref'; then
+  pass "ansible-pull checks out the selected ref"
+else
+  fail "ansible-pull did not receive the selected ref"
+fi
+
 print_results_and_exit
