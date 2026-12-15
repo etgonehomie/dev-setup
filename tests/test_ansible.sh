@@ -11,7 +11,9 @@ echo ""
 
 echo "[1] main playbook includes expected child playbooks"
 assert_grep "imports homebrew-config" 'ansible/homebrew-config.yml' main.yml
-assert_grep "imports raycast-config" 'ansible/raycast-config.yml' main.yml
+assert_grep "imports terminal-config" 'ansible/terminal-config.yml' main.yml
+assert_grep "imports git-config" 'ansible/git-config.yml' main.yml
+assert_grep "imports brew prefix detection" 'ansible/define-brew-prefix.yml' main.yml
 assert_grep "imports cleanup" 'ansible/cleanup.yml' main.yml
 
 echo "[2] homebrew config is selection-driven"
@@ -25,15 +27,10 @@ assert_grep "terminal config has backups" 'dotfiles_backup_dir' ansible/terminal
 assert_grep "git config has overwrite mode" 'dotfiles_overwrite_mode' ansible/git-config.yml
 assert_grep "git config has backups" 'dotfiles_backup_dir' ansible/git-config.yml
 
-echo "[4] raycast config is optional and secret-safe"
-assert_grep "raycast gated by apply flag" 'apply_raycast_config' ansible/raycast-config.yml
-assert_grep "raycast password loaded from env" "lookup('env', 'RAYCAST_PASSWORD')" ansible/raycast-config.yml
-assert_not_grep "vault file removed" 'vault_password.yml' ansible/raycast-config.yml
-
-echo "[5] cleanup is opt-in"
+echo "[4] cleanup is opt-in"
 assert_grep "cleanup_cache guard exists" 'cleanup_cache' ansible/cleanup.yml
 
-echo "[6] YAML syntax validation"
+echo "[5] YAML syntax validation"
 if command -v python3 >/dev/null 2>&1 && python3 -c "import yaml" >/dev/null 2>&1; then
   for f in main.yml ansible/*.yml; do
     if python3 -c "import sys,yaml; yaml.safe_load(open(sys.argv[1]))" "$f" >/dev/null 2>&1; then
