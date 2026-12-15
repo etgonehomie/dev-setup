@@ -275,6 +275,12 @@ if grep -A 1 -x -- '-C' "${HOME}/ansible-args" | grep -qx 'test-ref'; then
 else
   fail "ansible-pull did not receive the selected ref"
 fi
+assert_grep "ansible-pull uses full history" '^--full$' "${HOME}/ansible-args"
+if grep -A 1 -x -- '-d' "${HOME}/ansible-args" | grep -Fxq -- "${STATE_DIR}/ansible-pull/checkout"; then
+  pass "ansible-pull uses a dedicated checkout"
+else
+  fail "ansible-pull did not receive the dedicated checkout path"
+fi
 
 echo "[16] run_wizard selects packages per category and prints verification screen"
 wizard_out="$(mktemp)"
