@@ -24,6 +24,8 @@ brew install curl
 curl -fsSL https://raw.githubusercontent.com/etgonehomie/dev-setup/main/main.sh | bash -s -- --wizard
 ```
 
+The piped wizard reads prompts from your terminal and downloads its package catalog.
+
 ### Reuse saved profile (non-interactive)
 ```bash
 curl -fsSL https://raw.githubusercontent.com/etgonehomie/dev-setup/main/main.sh | bash -s -- --profile ~/.config/dev-setup/profile.yml --yes
@@ -38,13 +40,15 @@ curl -fsSL https://raw.githubusercontent.com/etgonehomie/dev-setup/main/main.sh 
 
 ### Pin to a tag
 ```bash
-curl -fsSL https://raw.githubusercontent.com/etgonehomie/dev-setup/v1.0.0/main.sh | bash -s -- --wizard
+curl -fsSL https://raw.githubusercontent.com/etgonehomie/dev-setup/v1.0.0/main.sh | DEV_SETUP_REF=v1.0.0 bash -s -- --wizard
 ```
 
 ### Pin to a commit SHA
 ```bash
-curl -fsSL https://raw.githubusercontent.com/etgonehomie/dev-setup/<commit-sha>/main.sh | bash -s -- --wizard
+curl -fsSL https://raw.githubusercontent.com/etgonehomie/dev-setup/<commit-sha>/main.sh | DEV_SETUP_REF=<commit-sha> bash -s -- --wizard
 ```
+
+Set `DEV_SETUP_REF` to the same tag or commit used in the script URL so the catalog and Ansible checkout use that ref too. It defaults to `main`.
 
 ## Script reference
 
