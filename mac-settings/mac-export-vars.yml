@@ -35,8 +35,6 @@ mac_safe_domains:
     description: "Accessibility preferences: display, pointer, and interaction settings"
 
   # Workflow Tools
-  - domain: "com.raycast.macos"
-    description: "Raycast UI preferences: hotkeys, theme, general settings"
   - domain: "com.apple.spaces"
     description: "Mission Control Spaces: arrangement, keyboard shortcuts"
   - domain: "com.apple.notificationcenterui"
