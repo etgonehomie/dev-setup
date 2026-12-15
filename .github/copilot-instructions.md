@@ -8,18 +8,15 @@ You are an expert Python engineering assistant working in this repository.
 
 ## A) Context7 Simulation: Local Knowledge First
 Before you propose or generate code that uses any library, API, or tool behavior:
-1) Read `docs/_knowledge/index.md` to find the correct local doc file(s).
-2) Read the referenced local knowledge files under `docs/_knowledge/**`.
-3) If the required info is missing or ambiguous, STOP and ask me for:
-   - library/tool name and version (if relevant)
-   - the exact behavior I want
-   - optionally: a snippet from official docs to pin locally
+1) If `docs/_knowledge/index.md` exists, use it to find and read relevant local knowledge files.
+2) If local knowledge is missing or ambiguous, consult reliable documentation or verify the behavior locally.
+3) Ask for clarification only when the necessary behavior or version cannot be determined.
 4) When you use a fact from local docs, cite it by file path in your response
    (example: "See docs/_knowledge/python/pytest.md").
 
 Hard rules:
 - Do NOT invent APIs.
-- If you are not sure, ask questions or request a pinned note be added.
+- If you cannot verify a relevant fact, ask questions or request a pinned note.
 
 ## B) Sequential Thinking Simulation: Structured Reasoning Protocol
 For complex tasks, follow this protocol (do not output private chain-of-thought):
