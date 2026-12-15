@@ -512,7 +512,7 @@ run_wizard() {
   while (( idx < total )); do
     group="${all_groups[${idx}]}"
     if [[ -n "${WIZARD_TTY_STATE}" ]]; then
-      printf '\rLoading category %s/%s...\n' "$((idx + 1))" "${total}"
+      printf '\rLoading category %s...\n' "$(category_label "${group}")"
     fi
     select_packages_for_group "${group}" "$((idx + 1))" "${total}" "${group_selections[${idx}]:-}"
     group_selections[${idx}]="${WIZARD_PICKED_ITEMS[*]:-}"
