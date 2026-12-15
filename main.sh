@@ -80,8 +80,13 @@ category_order() {
 }
 
 TEMP_CATALOG_FILE=""
+WIZARD_TTY_STATE=""
 
 cleanup_temp_catalog() {
+  if [[ -n "${WIZARD_TTY_STATE}" ]]; then
+    stty "${WIZARD_TTY_STATE}" </dev/tty || log "Warning: could not restore terminal settings." >&2
+    WIZARD_TTY_STATE=""
+  fi
   if [[ -n "${TEMP_CATALOG_FILE}" ]]; then
     rm -f -- "${TEMP_CATALOG_FILE}"
   fi
@@ -370,9 +375,9 @@ select_packages_for_group() {
       --multi --sync --no-sort --no-input --layout=reverse --height=80% \
       --delimiter="${delim}" --with-nth=1 \
       --color='fg+:3,hl+:3,pointer:3,marker:2,selected-fg:2' \
-      --header="${header} — enter/space/x: toggle, ctrl+a: all, ←/→: back/next" \
+      --header="${header} — enter/space/x: toggle, a/ctrl+a: all, ←/→: back/next" \
       --bind="load:first${preselect}+first" \
-      --bind='enter:toggle,space:toggle,x:toggle,ctrl-a:toggle-all' \
+      --bind='enter:toggle,space:toggle,x:toggle,a:toggle-all,ctrl-a:toggle-all' \
       --bind='right:transform:printf "print(right)+print(%s)+accept" "$FZF_SELECT_COUNT"' \
       --bind='left:transform:printf "print(left)+print(%s)+accept" "$FZF_SELECT_COUNT"')"; then
       log "Wizard cancelled."
@@ -500,8 +505,15 @@ run_wizard() {
   local group_selections=()
   local WIZARD_DIRECTION=right
   local WIZARD_PICKED_ITEMS=()
+  if has_command fzf && [[ -t 0 ]]; then
+    WIZARD_TTY_STATE="$(stty -g)"
+    stty -echo
+  fi
   while (( idx < total )); do
     group="${all_groups[${idx}]}"
+    if [[ -n "${WIZARD_TTY_STATE}" ]]; then
+      printf '\rLoading category %s/%s...\n' "$((idx + 1))" "${total}"
+    fi
     select_packages_for_group "${group}" "$((idx + 1))" "${total}" "${group_selections[${idx}]:-}"
     group_selections[${idx}]="${WIZARD_PICKED_ITEMS[*]:-}"
     if [[ "${WIZARD_DIRECTION}" == "left" ]]; then
@@ -514,6 +526,10 @@ run_wizard() {
       idx=$((idx + 1))
     fi
   done
+  if [[ -n "${WIZARD_TTY_STATE}" ]]; then
+    stty "${WIZARD_TTY_STATE}"
+    WIZARD_TTY_STATE=""
+  fi
   for ((idx = 0; idx < total; idx++)); do
     group="${all_groups[${idx}]}"
     if [[ -n "${group_selections[${idx}]:-}" ]]; then
@@ -645,7 +661,7 @@ run_ansible_pull() {
   local extra_vars_file cmd=()
   extra_vars_file="$(mktemp)"
   build_ansible_vars_file "${extra_vars_file}"
-  cmd=(ansible-pull -U "${GIT_REPO}" -C "${DEV_SETUP_REF}" "${PLAYBOOK_FILENAME}" -e "@${extra_vars_file}")
+  cmd=(ansible-pull --full -d "${STATE_DIR}/ansible-pull/checkout" -U "${GIT_REPO}" -C "${DEV_SETUP_REF}" "${PLAYBOOK_FILENAME}" -e "@${extra_vars_file}")
   [[ "${DRY_RUN}" == "true" ]] && cmd+=(--check)
   "${cmd[@]}"
   rm -f "${extra_vars_file}"
@@ -730,5 +746,6 @@ main() {
 }
 
 if [[ "${DEV_SETUP_SOURCE_ONLY:-false}" != "true" ]]; then
+  trap cleanup_temp_catalog EXIT
   main "$@"
 fi
