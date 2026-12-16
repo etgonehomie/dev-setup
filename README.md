@@ -35,9 +35,9 @@ green. Cmd+A is handled by the terminal rather than sent to the wizard; use
 `a` or Ctrl+A, or configure the terminal to send Ctrl+A for Cmd+A.
 Without `fzf`, the text prompts accept `b` to go back.
 
-Oh My Posh is optional: select it under **Core CLI** to use the configured
-prompt in WezTerm. On subsequent setup runs, an installed but unlinked Oh My
-Posh is linked even if it is not selected. A conflicting themes directory is
+Setup always ensures Oh My Posh and Hack Nerd Font are installed, even when no
+packages are selected. An installed but unlinked Oh My Posh is linked.
+A conflicting themes directory is
 backed up under `~/.config/dev-setup/backups` before linking. If WezTerm reports
 that it cannot find `oh-my-posh`, run:
 
@@ -52,8 +52,6 @@ If Homebrew reports a linking conflict, follow its instructions rather than
 overwriting conflicting files blindly. Existing dotfiles are preserved unless
 you chose to overwrite them, so update your existing `~/.zshrc` separately if
 it still calls `oh-my-posh` without checking whether it exists.
-Setup also ensures Hack Nerd Font is installed when WezTerm is selected, already
-installed as a Homebrew cask, or present in a standard Applications folder.
 
 ### Reuse saved profile (non-interactive)
 ```bash
