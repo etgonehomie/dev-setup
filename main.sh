@@ -27,6 +27,7 @@ DOTFILES_OVERWRITE_MODE="prompt"
 GROUPS_CSV=""
 PACKAGES_CSV=""
 PROFILE_EXPLICIT=false
+PROFILE_LOADED=false
 
 declare -a SELECTED_GROUPS=()
 declare -a SELECTED_PACKAGE_IDS=()
@@ -252,6 +253,7 @@ record_preinstalled() {
   PREINSTALLED_IDS=()
   local package_id
   for package_id in "${SELECTED_PACKAGE_IDS[@]:-}"; do
+    [[ -z "${package_id}" ]] && continue
     if package_installed "${package_id}"; then
       PREINSTALLED_IDS+=("${package_id}")
     fi
@@ -508,6 +510,7 @@ render_verification_summary() {
   done
   echo ""
   echo "Total packages: ${#SELECTED_PACKAGE_IDS[@]} (${formula_count} formulae, ${cask_count} casks)"
+  echo "Always ensured: oh-my-posh (formula), font-hack-nerd-font (cask)"
   echo "Dotfiles overwrite mode: ${DOTFILES_OVERWRITE_MODE}"
   if [[ "${DRY_RUN}" == "true" ]]; then
     echo "Dry run: true"
@@ -577,9 +580,7 @@ run_wizard() {
     fi
   done
   if [[ ${#SELECTED_PACKAGE_IDS[@]} -eq 0 ]]; then
-    render_verification_summary
-    log "No packages selected."
-    exit 0
+    log "No packages selected; required prompt dependencies will still be ensured."
   fi
 
   if confirm "Allow replacing existing dotfiles with timestamped backups?"; then
@@ -611,6 +612,7 @@ load_profile() {
   local dotfile_mode
   dotfile_mode="$(grep -E '^dotfiles_overwrite_mode:' "${profile_path}" | head -1 | cut -d':' -f2- | xargs || true)"
   [[ -n "${dotfile_mode}" ]] && DOTFILES_OVERWRITE_MODE="${dotfile_mode}"
+  PROFILE_LOADED=true
 }
 
 resolve_selection_from_flags() {
@@ -635,7 +637,7 @@ resolve_selection_from_flags() {
     done
   fi
 
-  if [[ ${#SELECTED_GROUPS[@]} -eq 0 && ${#SELECTED_PACKAGE_IDS[@]} -eq 0 ]]; then
+  if [[ ${#SELECTED_GROUPS[@]} -eq 0 && ${#SELECTED_PACKAGE_IDS[@]} -eq 0 && "${PROFILE_LOADED}" != "true" && "${WIZARD_MODE}" != "true" ]]; then
     if [[ -t 0 && "${AUTO_CONFIRM}" != "true" ]]; then
       WIZARD_MODE=true
     else
@@ -674,6 +676,7 @@ build_ansible_vars_file() {
   local casks=()
   local package_id kind
   for package_id in "${SELECTED_PACKAGE_IDS[@]:-}"; do
+    [[ -z "${package_id}" ]] && continue
     kind="$(package_kind "${package_id}")"
     [[ -z "${kind}" ]] && continue
     if [[ "${kind}" == "formula" ]]; then
@@ -715,6 +718,7 @@ write_report() {
 
   local package_id
   for package_id in "${SELECTED_PACKAGE_IDS[@]:-}"; do
+    [[ -z "${package_id}" ]] && continue
     if is_preinstalled "${package_id}"; then
       echo "  - ${package_id}: already_present" >> "${REPORT_FILE}"
     elif package_installed "${package_id}"; then
