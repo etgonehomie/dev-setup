@@ -114,7 +114,7 @@ class WizardTerminalTests(unittest.TestCase):
     def test_next_without_selection_does_not_select_focused_item(self):
         self.run_wizard(
             [(b"[1/3]", b"\x1b[C"), (b"[3/3]", b"\x1b[C")],
-            b"No packages selected.",
+            b"RESULT=|",
         )
 
     def test_select_all_shortcuts(self):
