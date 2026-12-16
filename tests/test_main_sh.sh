@@ -382,13 +382,66 @@ if (
   category_items() { echo git; }
   package_installed() { return 0; }
   package_kind() { echo formula; }
+  confirm() { return 0; }
+  save_profile() { :; }
   run_wizard
+  echo "WIZARD_CONTINUED"
 ) > "${wizard_out}"; then
   assert_grep "all-installed wizard prints verification" "Installation Plan Verification" "${wizard_out}"
   assert_grep "all-installed wizard lists skipped package" '  - git (formula)' "${wizard_out}"
   assert_grep "all-installed wizard reports no selected packages" 'No packages selected' "${wizard_out}"
+  assert_grep "empty selection still shows required dependencies" 'Always ensured: oh-my-posh (formula), font-hack-nerd-font (cask)' "${wizard_out}"
+  assert_grep "empty selection continues after wizard" 'WIZARD_CONTINUED' "${wizard_out}"
 else
   fail "all-installed wizard failed"
+fi
+
+echo "[18a] empty saved profile remains a valid selection"
+if (
+  source main.sh
+  printf 'groups: \npackages: \ndotfiles_overwrite_mode: never\n' > "${HOME}/empty-profile.yml"
+  load_profile "${HOME}/empty-profile.yml"
+  resolve_selection_from_flags
+  [[ "${WIZARD_MODE}" == false && ${#SELECTED_PACKAGE_IDS[@]} -eq 0 ]]
+); then
+  pass "empty profile proceeds without requiring a selection"
+else
+  fail "empty profile should remain usable"
+fi
+
+echo "[18b] empty wizard runs provisioning without querying an empty package"
+if (
+  source main.sh
+  WIZARD_MODE=true
+  ensure_state_dirs() { :; }
+  preflight_checks() { :; }
+  run_prerequisites() { :; }
+  ensure_catalog_prereqs() { :; }
+  ensure_catalog_parser() { :; }
+  should_skip_step() { return 1; }
+  write_checkpoint() { :; }
+  category_order() { echo core; }
+  category_label() { echo Core; }
+  category_items() { echo git; }
+  package_installed() { [[ -n "$1" ]] || exit 1; return 0; }
+  package_kind() { [[ -n "$1" ]] || exit 1; echo formula; }
+  confirm() { return 0; }
+  save_profile() { :; }
+  ensure_rosetta_if_needed() { :; }
+  start_sudo_keepalive() { :; }
+  run_ansible_pull() {
+    build_ansible_vars_file "${HOME}/empty-vars.yml"
+    touch "${HOME}/empty-ansible-ran"
+  }
+  run_setup
+  [[ -f "${HOME}/empty-ansible-ran" ]]
+  grep -q '^selected_formulae_csv: ""$' "${HOME}/empty-vars.yml"
+  grep -q '^selected_casks_csv: ""$' "${HOME}/empty-vars.yml"
+  ! grep -q '^  - :' "${REPORT_FILE}"
+) > "${TMP_HOME}/wizard-empty-setup"; then
+  pass "empty wizard reaches provisioning and produces a clean report"
+else
+  fail "empty wizard did not reach provisioning cleanly"
 fi
 
 echo "[19] newly installed prerequisites are not reported as already installed"
