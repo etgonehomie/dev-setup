@@ -1,12 +1,9 @@
 ---
-- name: Install selected Homebrew packages
+- name: Install required and selected Homebrew packages
   hosts: localhost
   vars:
     selected_formulae: "{{ (selected_formulae_csv | default('') | split(',')) | map('trim') | reject('equalto', '') | list }}"
     selected_casks: "{{ (selected_casks_csv | default('') | split(',')) | map('trim') | reject('equalto', '') | list }}"
-    wezterm_app_paths:
-      - /Applications/WezTerm.app
-      - "{{ ansible_facts['env']['HOME'] }}/Applications/WezTerm.app"
   tasks:
     - name: List installed Homebrew formulae
       ansible.builtin.command:
@@ -23,7 +20,6 @@
       ansible.builtin.stat:
         path: "{{ brew_prefix }}/share/oh-my-posh/themes"
       register: oh_my_posh_themes_stat
-      when: "'oh-my-posh' in selected_formulae or 'oh-my-posh' in installed_formulae.stdout_lines"
 
     - name: Create backup directory for existing oh-my-posh themes
       ansible.builtin.file:
@@ -31,7 +27,6 @@
         state: directory
         mode: "0755"
       when:
-        - "'oh-my-posh' in selected_formulae or 'oh-my-posh' in installed_formulae.stdout_lines"
         - oh_my_posh_themes_stat.stat.exists
         - oh_my_posh_themes_stat.stat.isdir
         - not oh_my_posh_themes_stat.stat.islnk
@@ -44,7 +39,6 @@
         prefix: oh-my-posh-themes.
       register: oh_my_posh_themes_backup
       when:
-        - "'oh-my-posh' in selected_formulae or 'oh-my-posh' in installed_formulae.stdout_lines"
         - oh_my_posh_themes_stat.stat.exists
         - oh_my_posh_themes_stat.stat.isdir
         - not oh_my_posh_themes_stat.stat.islnk
@@ -57,7 +51,6 @@
         remote_src: true
         mode: preserve
       when:
-        - "'oh-my-posh' in selected_formulae or 'oh-my-posh' in installed_formulae.stdout_lines"
         - oh_my_posh_themes_stat.stat.exists
         - oh_my_posh_themes_stat.stat.isdir
         - not oh_my_posh_themes_stat.stat.islnk
@@ -68,7 +61,6 @@
         path: "{{ brew_prefix }}/share/oh-my-posh/themes"
         state: absent
       when:
-        - "'oh-my-posh' in selected_formulae or 'oh-my-posh' in installed_formulae.stdout_lines"
         - oh_my_posh_themes_stat.stat.exists
         - oh_my_posh_themes_stat.stat.isdir
         - not oh_my_posh_themes_stat.stat.islnk
@@ -95,24 +87,28 @@
         - not existing_oh_my_posh_bin_stat.stat.exists or not existing_oh_my_posh_link_stat.stat.exists
         - not ansible_check_mode
 
+    - name: Ensure oh-my-posh is installed
+      homebrew:
+        name: oh-my-posh
+        state: present
+        path: "{{ brew_prefix }}/bin"
+
     - name: Install selected Homebrew formulae
       homebrew:
         name: "{{ item }}"
         state: present
         path: "{{ brew_prefix }}/bin"
-      loop: "{{ selected_formulae }}"
+      loop: "{{ selected_formulae | reject('equalto', 'oh-my-posh') | list }}"
 
     - name: Check if oh-my-posh binary is linked
       ansible.builtin.stat:
         path: "{{ brew_prefix }}/bin/oh-my-posh"
       register: oh_my_posh_bin_stat
-      when: "'oh-my-posh' in selected_formulae or 'oh-my-posh' in installed_formulae.stdout_lines"
 
     - name: Check Homebrew link state for oh-my-posh
       ansible.builtin.stat:
         path: "{{ brew_prefix }}/var/homebrew/linked/oh-my-posh"
       register: oh_my_posh_link_stat
-      when: "'oh-my-posh' in selected_formulae or 'oh-my-posh' in installed_formulae.stdout_lines"
 
     - name: Ensure oh-my-posh is linked
       homebrew:
@@ -120,37 +116,14 @@
         state: linked
         path: "{{ brew_prefix }}/bin"
       when:
-        - "'oh-my-posh' in selected_formulae or 'oh-my-posh' in installed_formulae.stdout_lines"
         - not oh_my_posh_bin_stat.stat.exists or not oh_my_posh_link_stat.stat.exists
         - not ansible_check_mode
 
-    - name: List installed Homebrew casks
-      ansible.builtin.command:
-        argv:
-          - "{{ brew_prefix }}/bin/brew"
-          - list
-          - --cask
-          - -1
-      register: installed_casks
-      changed_when: false
-      check_mode: false
-
-    - name: Check common WezTerm application locations
-      ansible.builtin.stat:
-        path: "{{ item }}"
-      loop: "{{ wezterm_app_paths }}"
-      register: wezterm_apps
-
-    - name: Ensure Hack Nerd Font cask is installed when needed
+    - name: Ensure Hack Nerd Font cask is installed
       homebrew_cask:
         name: font-hack-nerd-font
         state: present
         path: "{{ brew_prefix }}/bin"
-      when: >-
-        'font-hack-nerd-font' in selected_casks or
-        'wezterm' in selected_casks or
-        'wezterm' in installed_casks.stdout_lines or
-        (wezterm_apps.results | selectattr('stat.exists') | list | length > 0)
 
     - name: Install selected Homebrew casks
       homebrew_cask:
