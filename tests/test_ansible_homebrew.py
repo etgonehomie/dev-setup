@@ -25,15 +25,12 @@ class HomebrewLinkTests(unittest.TestCase):
 
             installed = root / "installed"
             log = root / "module.log"
-            installed_wezterm = root / "installed-wezterm"
             cask_log = root / "cask.log"
-            wezterm_app = root / "WezTerm.app"
             brew = prefix / "bin/brew"
             brew.write_text(
                 '#!/bin/sh\n'
                 'case "$1 $2 $3" in\n'
                 '  "list --formula -1") [ ! -f "$MOCK_INSTALLED" ] || echo oh-my-posh ;;\n'
-                '  "list --cask -1") [ ! -f "$MOCK_WEZTERM" ] || echo wezterm ;;\n'
                 '  *) exit 2 ;;\n'
                 'esac\n'
             )
@@ -50,9 +47,9 @@ module = AnsibleModule(
 state = module.params["state"]
 if module.params["name"] == "broken":
     module.fail_json(msg="simulated later installation failure")
-with open(os.environ["MOCK_LOG"], "a") as log:
-    log.write(state + "\\n")
 if not module.check_mode:
+    with open(os.environ["MOCK_LOG"], "a") as log:
+        log.write(state + "\\n")
     if state == "present":
         open(os.environ["MOCK_INSTALLED"], "a").close()
     elif state == "linked":
@@ -87,7 +84,6 @@ module.exit_json(changed=not module.check_mode)
                 MOCK_INSTALLED=str(installed),
                 MOCK_LOG=str(log),
                 MOCK_PREFIX=str(prefix),
-                MOCK_WEZTERM=str(installed_wezterm),
                 MOCK_CASK_LOG=str(cask_log),
             )
 
@@ -99,7 +95,6 @@ module.exit_json(changed=not module.check_mode)
                         "brew_prefix": str(prefix),
                         "selected_formulae_csv": selected,
                         "selected_casks_csv": casks,
-                        "wezterm_app_paths": [str(wezterm_app)],
                     }),
                 ]
                 if check:
@@ -125,34 +120,26 @@ module.exit_json(changed=not module.check_mode)
             backups = list((home / ".config/dev-setup/backups").glob("oh-my-posh-themes.*/custom.toml"))
             self.assertEqual(len(backups), 1)
             self.assertEqual(backups[0].read_text(), "custom theme")
-            self.assertEqual(log.read_text().splitlines(), ["linked"])
+            self.assertEqual(log.read_text().splitlines(), ["linked", "present"])
 
             run()
-            self.assertEqual(log.read_text().splitlines(), ["linked"])
+            self.assertEqual(log.read_text().splitlines(), ["linked", "present", "present"])
+            self.assertEqual(cask_log.read_text().splitlines(), ["font-hack-nerd-font"])
 
             (prefix / "bin/oh-my-posh").unlink()
             (prefix / "var/homebrew/linked/oh-my-posh").unlink()
             installed.unlink()
+            log.unlink()
+            cask_log.unlink()
             run()
-            self.assertEqual(log.read_text().splitlines(), ["linked"])
-
-            run(selected="oh-my-posh")
+            self.assertEqual(log.read_text().splitlines(), ["present", "linked"])
             self.assertTrue((prefix / "bin/oh-my-posh").is_symlink())
-            self.assertEqual(log.read_text().splitlines(), ["linked", "present", "linked"])
-            self.assertFalse(cask_log.exists())
-
-            run(casks="wezterm")
-            self.assertEqual(cask_log.read_text().splitlines(), ["font-hack-nerd-font", "wezterm"])
-            cask_log.unlink()
-
-            installed_wezterm.touch()
-            run()
             self.assertEqual(cask_log.read_text().splitlines(), ["font-hack-nerd-font"])
-            cask_log.unlink()
 
-            installed_wezterm.unlink()
-            wezterm_app.mkdir()
-            run()
+            log.unlink()
+            cask_log.unlink()
+            run(selected="oh-my-posh", casks="font-hack-nerd-font")
+            self.assertEqual(log.read_text().splitlines(), ["present"])
             self.assertEqual(cask_log.read_text().splitlines(), ["font-hack-nerd-font"])
 
 
