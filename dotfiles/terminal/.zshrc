@@ -88,9 +88,47 @@ cdf() {
 }
 
 venv_create() {
-  # Usage: venv_create
-  # Creates a Python virtual environment in .venv.
-  python3 -m venv .venv
+  # Usage: venv_create [python_executable]
+  # Defaults to python3.
+  # Example
+  #   >> venv_create python3.12
+  #   >> venv_create
+  local python_cmd="${1:-python3}"
+
+  if [ -d ".venv" ]; then
+    echo "Error: .venv already exists."
+    return 1
+  fi
+
+  if ! command -v "$python_cmd" >/dev/null 2>&1; then
+    echo "Error: $python_cmd not found."
+    return 1
+  fi
+
+  "$python_cmd" -m venv .venv &&
+    echo "Created .venv using $python_cmd"
+}
+
+venv_recreate() {
+  # Usage: venv_recreate [python_executable]
+  # Examples: 
+  #   >> venv_recreate python3.12
+  #   >> venv_recreate python3.11
+  venv_remove || return 1
+  venv_create "$@"
+}
+
+venv_remove() {
+  # Usage: venv_remove
+  # Removes .venv from the current directory.
+
+  if [ ! -d ".venv" ]; then
+    echo "No .venv found."
+    return 1
+  fi
+
+  rm -rf -- .venv &&
+    echo "Removed .venv"
 }
 
 venv_on() {
@@ -278,3 +316,5 @@ set_git_ssh_identity() {
 autoload -Uz add-zsh-hook
 add-zsh-hook chpwd set_git_ssh_identity
 set_git_ssh_identity
+
+[[ "$TERM_PROGRAM" == "kiro" ]] && . "$(kiro --locate-shell-integration-path zsh)"
